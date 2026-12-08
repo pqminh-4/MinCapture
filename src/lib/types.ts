@@ -43,6 +43,8 @@ export interface AppSettings {
   uiThemeV2Migrated?: boolean;
   launchAtStartup: boolean;
   minimizeToTray: boolean;
+  autoCheckUpdates?: boolean;
+  skippedUpdateVersion?: string | null;
   delaySeconds: number;
   hotkeys: HotkeyConfig;
   recorder: RecorderSettings;
@@ -241,6 +243,22 @@ export interface SystemComponentsReport {
 export interface ComponentProgressEvent {
   component: string;
   stage: string;
+  percent: number;
+  message: string;
+}
+
+export interface UpdateCheckResult {
+  available: boolean;
+  currentVersion: string;
+  version: string | null;
+  date: string | null;
+  body: string | null;
+}
+
+export interface UpdateProgressEvent {
+  stage: "downloading" | "verifying" | "installing" | "error" | string;
+  downloadedBytes: number;
+  totalBytes: number | null;
   percent: number;
   message: string;
 }

@@ -7,6 +7,8 @@ import type {
   LibraryStats,
   RecordingStatePayload,
   SystemComponentsReport,
+  UpdateCheckResult,
+  UpdateProgressEvent,
 } from "../lib/types";
 
 export type NavTab = "hub" | "broadcast" | "studio" | "library" | "settings";
@@ -28,6 +30,12 @@ interface AppStore {
   systemReport: SystemComponentsReport | null;
   quickRecorder: RecordingStatePayload | null;
   delaySeconds: number;
+  appVersion: string;
+  availableUpdate: UpdateCheckResult | null;
+  updateModalOpen: boolean;
+  updateProgress: UpdateProgressEvent | null;
+  checkingUpdate: boolean;
+  installingUpdate: boolean;
   toasts: ToastItem[];
   isBusy: boolean;
   busyLabel: string;
@@ -39,6 +47,12 @@ interface AppStore {
   setActiveCapture: (capture: CaptureRecord | null, switchToStudio?: boolean) => void;
   setQuickRecorder: (state: RecordingStatePayload | null) => void;
   setSystemReport: (report: SystemComponentsReport | null) => void;
+  setAvailableUpdate: (update: UpdateCheckResult | null) => void;
+  setUpdateModalOpen: (open: boolean) => void;
+  setUpdateProgress: (progress: UpdateProgressEvent | null) => void;
+  checkForUpdates: (manual?: boolean) => Promise<UpdateCheckResult | null>;
+  installAvailableUpdate: () => Promise<void>;
+  skipAvailableUpdate: () => Promise<void>;
   setBusy: (busy: boolean, label?: string) => void;
   pushToast: (message: string, tone?: ToastItem["tone"]) => void;
   dismissToast: (id: string) => void;
@@ -71,6 +85,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
   systemReport: null,
   quickRecorder: null,
   delaySeconds: 0,
+  appVersion: "0.1.0",
+  availableUpdate: null,
+  updateModalOpen: false,
+  updateProgress: null,
+  checkingUpdate: false,
+  installingUpdate: false,
   toasts: [],
   isBusy: false,
   busyLabel: "",
@@ -96,6 +116,73 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   setQuickRecorder: (quickRecorder) => set({ quickRecorder }),
   setSystemReport: (systemReport) => set({ systemReport }),
+  setAvailableUpdate: (availableUpdate) => set({ availableUpdate }),
+  setUpdateModalOpen: (updateModalOpen) => set({ updateModalOpen }),
+  setUpdateProgress: (updateProgress) => set({ updateProgress }),
+  checkForUpdates: async (manual = true) => {
+    if (get().checkingUpdate) return get().availableUpdate;
+    set({ checkingUpdate: true });
+    try {
+      const res = await api.checkForUpdates(manual);
+      set({
+        appVersion: res.currentVersion || get().appVersion,
+        availableUpdate: res.available ? res : null,
+      });
+      if (res.available) {
+        if (manual) {
+          set({ updateModalOpen: true });
+        }
+      } else if (manual) {
+        get().pushToast(
+          i18n.t("updater.upToDate", { version: res.currentVersion }),
+          "success"
+        );
+      }
+      return res;
+    } catch (err) {
+      if (manual) {
+        get().pushToast(
+          `${i18n.t("updater.checkFailed")}: ${String(err)}`,
+          "warning"
+        );
+      }
+      return null;
+    } finally {
+      set({ checkingUpdate: false });
+    }
+  },
+  installAvailableUpdate: async () => {
+    if (get().installingUpdate) return;
+    set({ installingUpdate: true, updateProgress: null });
+    try {
+      await api.downloadAndInstallUpdate();
+    } catch (err) {
+      const raw = String(err);
+      const msg = raw.includes("ERR_ACTIVE_CAPTURE_SESSION")
+        ? i18n.t("updater.activeSessionBlocked")
+        : raw;
+      get().pushToast(msg, "error");
+      set({ installingUpdate: false });
+    }
+  },
+  skipAvailableUpdate: async () => {
+    const ver = get().availableUpdate?.version ?? null;
+    if (!ver) {
+      set({ updateModalOpen: false });
+      return;
+    }
+    try {
+      await api.skipUpdateVersion(ver);
+      const cur = get().settings;
+      if (cur) {
+        set({ settings: { ...cur, skippedUpdateVersion: ver } });
+      }
+      set({ availableUpdate: null, updateModalOpen: false });
+      get().pushToast(i18n.t("updater.skippedToast", { version: ver }), "info");
+    } catch (err) {
+      get().pushToast(String(err), "error");
+    }
+  },
   setBusy: (busy, label = "") => set({ isBusy: busy, busyLabel: label }),
 
   pushToast: (message, tone = "info") => {
@@ -123,6 +210,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
       api
         .getRecordingState()
         .then((rec) => set({ quickRecorder: rec }))
+        .catch(() => {});
+      api
+        .getAppVersion()
+        .then((ver) => set({ appVersion: ver }))
         .catch(() => {});
     } catch (err) {
       console.error("Bootstrap error:", err);

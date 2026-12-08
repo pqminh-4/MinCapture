@@ -99,6 +99,8 @@ pub struct AppSettings {
     pub ui_theme_v2_migrated: bool,
     pub launch_at_startup: bool,
     pub minimize_to_tray: bool,
+    pub auto_check_updates: bool,
+    pub skipped_update_version: Option<String>,
     pub delay_seconds: u32,
     pub hotkeys: HotkeyConfig,
     pub recorder: RecorderSettings,
@@ -119,6 +121,8 @@ impl Default for AppSettings {
             ui_theme_v2_migrated: true,
             launch_at_startup: false,
             minimize_to_tray: true,
+            auto_check_updates: true,
+            skipped_update_version: None,
             delay_seconds: 0,
             hotkeys: HotkeyConfig::default(),
             recorder: RecorderSettings::default(),
@@ -209,6 +213,8 @@ mod tests {
         assert_eq!(parsed.language, "en");
         assert_eq!(parsed.glass_alpha, 180);
         assert!(!parsed.minimize_to_tray);
+        assert!(parsed.auto_check_updates);
+        assert_eq!(parsed.skipped_update_version, None);
         assert_eq!(parsed.image_format, "png");
         assert_eq!(parsed.hotkeys.capture_region, "Ctrl+Shift+A");
     }

@@ -321,6 +321,11 @@ fn build_tray_menu(
     } else {
         format!("Screen Record 60fps ({})", hk.record_toggle)
     };
+    let update_lbl = if is_vi {
+        "Kiểm tra cập nhật..."
+    } else {
+        "Check for Updates..."
+    };
     let quit_lbl = if is_vi {
         "Thoát MinCapture"
     } else {
@@ -336,6 +341,7 @@ fn build_tray_menu(
     let color_item = MenuItem::with_id(app, "tray_color", color_lbl, true, None::<&str>)?;
     let record_item = MenuItem::with_id(app, "tray_record", record_lbl, true, None::<&str>)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
+    let update_item = MenuItem::with_id(app, "tray_check_updates", update_lbl, true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "tray_quit", quit_lbl, true, None::<&str>)?;
 
     Menu::with_items(
@@ -350,6 +356,7 @@ fn build_tray_menu(
             &color_item,
             &record_item,
             &sep2,
+            &update_item,
             &quit_item,
         ],
     )
@@ -479,6 +486,12 @@ fn setup_system_tray(app: &AppHandle, settings: &AppSettings) -> tauri::Result<(
                     );
                 }
             }
+            "tray_check_updates" => {
+                if let Some(w) = app_handle.get_webview_window("main") {
+                    vibrancy::restore_window_after_capture(&w);
+                }
+                let _ = app_handle.emit_to("main", "mincapture://trigger-update-check", ());
+            }
             "tray_quit" => {
                 let state = app_handle.state::<AppState>();
                 state.shutdown_all();
@@ -524,6 +537,7 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
         ))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol("mincapture", |ctx, request| {
             if request.method() == tauri::http::Method::OPTIONS {
                 return Response::builder()
@@ -667,6 +681,25 @@ pub fn run() {
 
             let _ = setup_system_tray(app.handle(), &settings);
             let _ = register_hotkeys(app.handle(), &settings.hotkeys);
+
+            // Silent background auto-update check (8s after startup, release builds only)
+            #[cfg(not(debug_assertions))]
+            if settings.auto_check_updates {
+                let bg_handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_secs(8)).await;
+                    let app_state = bg_handle.state::<AppState>();
+                    if let Ok(res) =
+                        commands::updater_cmd::check_for_updates_internal(&bg_handle, &app_state, false)
+                            .await
+                    {
+                        if res.available {
+                            let _ = bg_handle.emit_to("main", "mincapture://update-available", res);
+                        }
+                    }
+                });
+            }
+
             Ok(())
         })
         .on_window_event(|window, event| match event {
@@ -801,6 +834,10 @@ pub fn run() {
             commands::broadcast_cmd::broadcast_stop_virtual_cam,
             commands::broadcast_cmd::open_broadcast_popout,
             commands::broadcast_cmd::close_broadcast_popout,
+            commands::updater_cmd::get_app_version,
+            commands::updater_cmd::check_for_updates,
+            commands::updater_cmd::download_and_install_update,
+            commands::updater_cmd::skip_update_version,
         ])
         .run(tauri::generate_context!())
         .expect("error while running MinCapture");

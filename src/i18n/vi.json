@@ -369,5 +369,31 @@
     "virtualCamMirror": "Lật gương",
     "virtualCamClients": "ứng dụng kết nối",
     "virtualCamTip": "Mở Zoom, Google Meet, Microsoft Teams hoặc Discord và chọn camera \"MinCapture Virtual Camera\". Khi tắt, ứng dụng tự hiển thị màn hình chờ Obsidian sắc nét."
+  },
+  "updater": {
+    "cardTitle": "Cập nhật ứng dụng (Auto-Updater)",
+    "cardDesc": "Tự động kiểm tra và cài đặt phiên bản MinCapture mới từ GitHub Releases với xác thực chữ ký mật mã Ed25519.",
+    "autoCheckLabel": "Tự động kiểm tra cập nhật khi khởi động",
+    "channelLabel": "GitHub Releases • Chữ ký Ed25519",
+    "checkNowBtn": "Kiểm tra cập nhật ngay",
+    "checkingBtn": "Đang kiểm tra...",
+    "viewInstallBtn": "Xem & Cài đặt bản mới",
+    "newBadge": "Bản mới v{{version}}",
+    "pillTooltip": "Có bản cập nhật mới MinCapture v{{version}} — bấm để xem và cài đặt",
+    "modalTitle": "Có phiên bản MinCapture mới",
+    "releaseNotes": "Ghi chú phát hành (Release Notes)",
+    "noNotes": "Bản cập nhật này bao gồm các cải tiến hiệu năng và sửa lỗi mới nhất.",
+    "stageDownloading": "Đang tải gói cập nhật đã ký số...",
+    "stageVerifying": "Đã xác thực chữ ký Ed25519. Đang chuẩn bị bộ cài...",
+    "stageInstalling": "Đang khởi chạy bộ cài NSIS và khởi động lại ứng dụng...",
+    "installNowBtn": "Cập nhật & Khởi động lại",
+    "installingBtn": "Đang cập nhật...",
+    "laterBtn": "Để sau",
+    "skipBtn": "Bỏ qua phiên bản này",
+    "upToDate": "MinCapture v{{version}} đang là phiên bản mới nhất.",
+    "availableToast": "Đã có bản cập nhật MinCapture v{{version}}!",
+    "skippedToast": "Đã bỏ qua thông báo cho phiên bản v{{version}}.",
+    "checkFailed": "Không thể kiểm tra cập nhật",
+    "activeSessionBlocked": "Vui lòng dừng phiên quay màn hình hoặc phát sóng đang chạy trước khi cài đặt bản cập nhật."
   }
 }

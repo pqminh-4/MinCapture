@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Minus, Square, Copy, X, Globe, Search } from "lucide-react";
+import { Minus, Square, Copy, X, Globe, Search, ArrowUpCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ObsidianApertureLogo, KbdShortcut } from "./GlassPrimitives";
 import { useAppStore } from "../../stores/useAppStore";
@@ -18,6 +18,8 @@ export function ObsidianTitlebar({
   const settings = useAppStore((s) => s.settings);
   const systemReport = useAppStore((s) => s.systemReport);
   const quickRecorder = useAppStore((s) => s.quickRecorder);
+  const availableUpdate = useAppStore((s) => s.availableUpdate);
+  const setUpdateModalOpen = useAppStore((s) => s.setUpdateModalOpen);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const openSettingsSection = useAppStore((s) => s.openSettingsSection);
   const broadcastStatus = useBroadcastStore((s) => s.status);
@@ -138,8 +140,19 @@ export function ObsidianTitlebar({
         )}
       </div>
 
-      {/* Right: Hardware Status Chip + Language + Native-feel Window Controls */}
+      {/* Right: Update Pill + Hardware Status Chip + Language + Native-feel Window Controls */}
       <div className="flex items-center gap-1.5">
+        {availableUpdate?.available && availableUpdate.version && (
+          <button
+            type="button"
+            onClick={() => setUpdateModalOpen(true)}
+            title={t("updater.pillTooltip", { version: availableUpdate.version })}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-primary)]/50 bg-[var(--accent-primary-bg)] px-2.5 py-0.5 font-mono-tabular text-[10px] font-semibold text-[var(--accent-primary-soft)] shadow-[0_0_16px_-4px_var(--accent-primary-glow)] hover:brightness-115 transition cursor-pointer"
+          >
+            <ArrowUpCircle className="h-3 w-3 shrink-0" />
+            <span>v{availableUpdate.version}</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {

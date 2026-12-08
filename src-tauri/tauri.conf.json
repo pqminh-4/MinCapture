@@ -101,6 +101,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": ["nsis", "msi"],
     "resources": ["resources/mincapture-vcam64.dll"],
     "icon": [
@@ -124,6 +125,17 @@
       "wix": {
         "bannerPath": "icons/wix-banner.bmp",
         "dialogImagePath": "icons/wix-dialog.bmp"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZDMDZFQjk1NkE5QTZGNDcKUldSSGI1cHFsZXNHL01abWl4U21nZktWY2JKWVhxWFVHVzNkWDBRTGxmdU4yR3hGQzh1SE1ZdnkK",
+      "endpoints": [
+        "https://github.com/pqminh-4/MinCapture/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

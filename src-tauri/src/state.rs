@@ -73,6 +73,8 @@ pub struct AppState {
     pub ocr_download_busy: Arc<AtomicBool>,
     pub capture_in_flight: Arc<AtomicBool>,
     pub capture_countdown_cancel: Arc<AtomicBool>,
+    pub update_in_progress: Arc<AtomicBool>,
+    pub pending_update: Arc<tokio::sync::Mutex<Option<tauri_plugin_updater::Update>>>,
     pub instant_previews: Arc<RwLock<HashMap<String, Arc<Vec<u8>>>>>,
     pub pins: Arc<RwLock<HashMap<String, PinWindowData>>>,
     pub ocr: Arc<Mutex<LocalOcrManager>>,
@@ -127,6 +129,8 @@ impl AppState {
             ocr_download_busy: Arc::new(AtomicBool::new(false)),
             capture_in_flight: Arc::new(AtomicBool::new(false)),
             capture_countdown_cancel: Arc::new(AtomicBool::new(false)),
+            update_in_progress: Arc::new(AtomicBool::new(false)),
+            pending_update: Arc::new(tokio::sync::Mutex::new(None)),
             instant_previews: Arc::new(RwLock::new(HashMap::new())),
             pins: Arc::new(RwLock::new(HashMap::new())),
             ocr: Arc::new(Mutex::new(LocalOcrManager::default())),
@@ -134,6 +138,19 @@ impl AppState {
             input_hook: Arc::new(Mutex::new(InputHookController::default())),
             broadcast,
         })
+    }
+
+    pub fn is_capture_or_broadcast_active(&self) -> bool {
+        let quick_rec_active = self
+            .recorder
+            .lock()
+            .map(|r| {
+                let st = r.snapshot_state();
+                st.status == "recording" || st.status == "paused" || st.status == "finalizing"
+            })
+            .unwrap_or(false);
+        let b_status = self.broadcast.snapshot_status(&self.current_save_dir());
+        quick_rec_active || b_status.recording || b_status.streaming
     }
 
     pub fn shutdown_all(&self) {

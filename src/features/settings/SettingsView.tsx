@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   ExternalLink,
   HardDrive,
+  Sparkles,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAppStore, type SettingsSection } from "../../stores/useAppStore";
@@ -43,6 +44,11 @@ export function SettingsView() {
   const setGlobalSystemReport = useAppStore((s) => s.setSystemReport);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const pushToast = useAppStore((s) => s.pushToast);
+  const appVersion = useAppStore((s) => s.appVersion);
+  const availableUpdate = useAppStore((s) => s.availableUpdate);
+  const checkingUpdate = useAppStore((s) => s.checkingUpdate);
+  const checkForUpdates = useAppStore((s) => s.checkForUpdates);
+  const setUpdateModalOpen = useAppStore((s) => s.setUpdateModalOpen);
 
   const [draft, setDraft] = useState<AppSettings | null>(settings);
   const [ocrStatus, setOcrStatus] = useState<OcrModelStatus | null>(null);
@@ -826,6 +832,75 @@ export function SettingsView() {
                   ? t("settings.components.checking")
                   : t("settings.components.recheckBtn")}
               </GlassButton>
+            </div>
+
+            {/* 0. Application Auto-Updater Card */}
+            <div className="rounded-xl border border-white/[0.08] bg-black/30 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-[var(--accent-primary-soft)]" />
+                  <span className="text-xs font-semibold text-white">
+                    {t("updater.cardTitle")}
+                  </span>
+                </div>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono-tabular text-[11px] font-medium ${
+                    availableUpdate?.available
+                      ? "border border-[var(--accent-primary)]/40 bg-[var(--accent-primary-bg)] text-[var(--accent-primary-soft)]"
+                      : "border border-emerald-400/30 bg-emerald-500/15 text-emerald-300"
+                  }`}
+                >
+                  {availableUpdate?.available && availableUpdate.version
+                    ? t("updater.newBadge", { version: availableUpdate.version })
+                    : `v${appVersion}`}
+                </span>
+              </div>
+              <p className="text-[11px] text-[var(--text-secondary)]">
+                {t("updater.cardDesc")}
+              </p>
+              <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-black/35 px-3 py-2 text-xs text-white/90">
+                <span>{t("updater.autoCheckLabel")}</span>
+                <LiquidToggle
+                  size="sm"
+                  checked={draft.autoCheckUpdates ?? true}
+                  onChange={(val) =>
+                    void commit({
+                      ...draft,
+                      autoCheckUpdates: val,
+                    })
+                  }
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <span className="font-mono-tabular text-[11px] text-white/55">
+                  {t("updater.channelLabel")} • v{appVersion}
+                </span>
+                <div className="flex items-center gap-2">
+                  {availableUpdate?.available && (
+                    <GlassButton
+                      size="sm"
+                      variant="primary"
+                      onClick={() => setUpdateModalOpen(true)}
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      {t("updater.viewInstallBtn")}
+                    </GlassButton>
+                  )}
+                  <GlassButton
+                    size="sm"
+                    variant={availableUpdate?.available ? "ghost" : "titanium"}
+                    disabled={checkingUpdate}
+                    onClick={() => void checkForUpdates(true)}
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${checkingUpdate ? "animate-spin" : ""}`}
+                    />
+                    {checkingUpdate
+                      ? t("updater.checkingBtn")
+                      : t("updater.checkNowBtn")}
+                  </GlassButton>
+                </div>
+              </div>
             </div>
 
             {!sysReport ? (

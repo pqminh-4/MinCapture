@@ -18,6 +18,7 @@ import type {
   PinWindowData,
   RecordingStatePayload,
   SystemComponentsReport,
+  UpdateCheckResult,
 } from "./types";
 
 export const api = {
@@ -213,4 +214,12 @@ export const api = {
     invoke<BroadcastRuntimeStatus>("broadcast_stop_virtual_cam"),
   openBroadcastPopout: () => invoke<void>("open_broadcast_popout"),
   closeBroadcastPopout: () => invoke<void>("close_broadcast_popout"),
+
+  // Auto-Updater (Tauri v2 Ed25519 Signed GitHub Releases)
+  getAppVersion: () => invoke<string>("get_app_version"),
+  checkForUpdates: (manual = true) =>
+    invoke<UpdateCheckResult>("check_for_updates", { manual }),
+  downloadAndInstallUpdate: () => invoke<void>("download_and_install_update"),
+  skipUpdateVersion: (version: string | null) =>
+    invoke<void>("skip_update_version", { version }),
 };

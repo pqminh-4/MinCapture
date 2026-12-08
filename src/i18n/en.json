@@ -369,5 +369,31 @@
     "virtualCamMirror": "Mirror Flip",
     "virtualCamClients": "connected",
     "virtualCamTip": "Select \"MinCapture Virtual Camera\" in Zoom, Google Meet, Microsoft Teams, or Discord. When stopped, clients seamlessly receive the Obsidian Standby Slate."
+  },
+  "updater": {
+    "cardTitle": "Application Updates (Auto-Updater)",
+    "cardDesc": "Automatically checks and installs new MinCapture releases from GitHub Releases with Ed25519 cryptographic signature verification.",
+    "autoCheckLabel": "Automatically check for updates on startup",
+    "channelLabel": "GitHub Releases • Ed25519 Signed",
+    "checkNowBtn": "Check for Updates",
+    "checkingBtn": "Checking...",
+    "viewInstallBtn": "View & Install Update",
+    "newBadge": "Update v{{version}}",
+    "pillTooltip": "MinCapture v{{version}} is available — click to review and install",
+    "modalTitle": "A New MinCapture Update is Available",
+    "releaseNotes": "Release Notes",
+    "noNotes": "This update includes performance improvements and bug fixes.",
+    "stageDownloading": "Downloading signed update package...",
+    "stageVerifying": "Ed25519 signature verified. Preparing installer...",
+    "stageInstalling": "Launching NSIS installer and restarting MinCapture...",
+    "installNowBtn": "Update & Restart",
+    "installingBtn": "Updating...",
+    "laterBtn": "Later",
+    "skipBtn": "Skip This Version",
+    "upToDate": "MinCapture v{{version}} is already up to date.",
+    "availableToast": "MinCapture v{{version}} update is available!",
+    "skippedToast": "Skipped update notifications for v{{version}}.",
+    "checkFailed": "Could not check for updates",
+    "activeSessionBlocked": "Please stop your active recording or livestream before installing the update."
   }
 }

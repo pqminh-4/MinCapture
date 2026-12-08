@@ -18,6 +18,7 @@ import { ObsidianTitlebar } from "./components/obsidian/ObsidianTitlebar";
 import { ToastHost } from "./components/obsidian/GlassPrimitives";
 import { MonitorPickerModal } from "./components/obsidian/MonitorPickerModal";
 import { CommandPalette } from "./components/obsidian/CommandPalette";
+import { UpdateModal } from "./components/obsidian/UpdateModal";
 import { HubView } from "./features/hub/HubView";
 import { LibraryView } from "./features/library/LibraryView";
 import { SettingsView } from "./features/settings/SettingsView";
@@ -31,6 +32,8 @@ import type {
   CaptureRecord,
   MonitorInfo,
   RecordingStatePayload,
+  UpdateCheckResult,
+  UpdateProgressEvent,
 } from "./lib/types";
 
 import { StudioView } from "./features/studio/StudioView";
@@ -275,6 +278,24 @@ export function MainApp() {
           );
         }
       }),
+
+      register<UpdateCheckResult>("mincapture://update-available", (ev) => {
+        if (ev.available && ev.version) {
+          useAppStore.getState().setAvailableUpdate(ev);
+          pushToast(
+            i18n.t("updater.availableToast", { version: ev.version }),
+            "info"
+          );
+        }
+      }),
+
+      register<UpdateProgressEvent>("mincapture://update-progress", (ev) => {
+        useAppStore.getState().setUpdateProgress(ev);
+      }),
+
+      register<void>("mincapture://trigger-update-check", () => {
+        void useAppStore.getState().checkForUpdates(true);
+      }),
     ];
 
     return () => {
@@ -428,6 +449,8 @@ export function MainApp() {
         onClose={() => setCommandOpen(false)}
         onTriggerCapture={handleTriggerCapture}
       />
+
+      <UpdateModal />
 
       <ToastHost />
     </div>

@@ -61,3 +61,25 @@ pnpm tauri build
 | `Ctrl+Shift+B` | Lưu tức thì Replay Buffer (Broadcast Studio) |
 | `Ctrl+Alt+1 / 2 / 3` | Chuyển nhanh Cảnh 1 / 2 / 3 (tùy chỉnh trong Broadcast Studio) |
 | `Ctrl+Shift+P` | Ghim ảnh gần nhất lên màn hình |
+
+## Tự động cập nhật & Quy trình Phát hành (Auto-Updater & Releases)
+
+MinCapture tích hợp `tauri-plugin-updater` ký số **Ed25519 (Minisign)** qua GitHub Releases:
+
+- Ứng dụng tự kiểm tra bản mới (sau khi khởi động 8 giây ở bản Release, có thể bật/tắt trong **Cài đặt → Hệ thống & Thành phần** hoặc kiểm tra thủ công qua System Tray).
+- Mọi bản cập nhật đều được xác thực chữ ký mật mã Ed25519 trong Rust backend (giữ nguyên CSP 100% offline), tự động chặn cài đặt nếu đang quay màn hình/livestream và giải phóng sạch tiến trình nền (`shutdown_all`) trước khi chạy bộ cài NSIS `passive` (kèm đăng ký lại `mincapture-vcam64.dll`).
+
+### Phát hành phiên bản mới (1 lệnh)
+
+```powershell
+# 1. Đồng bộ số phiên bản ở package.json, tauri.conf.json và Cargo.toml
+powershell -ExecutionPolicy Bypass -File ./scripts/bump-version.ps1 0.2.0
+
+# 2. Commit & đẩy tag để kích hoạt GitHub Actions (.github/workflows/release.yml)
+git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock
+git commit -m "chore(release): bump version to v0.2.0"
+git tag v0.2.0
+git push origin main --tags
+```
+
+> Lưu ý: Giữ bản sao lưu an toàn của khóa bí mật ký cập nhật tại `%USERPROFILE%\.tauri\mincapture.key` (không commit vào Git). Khóa bí mật này đã được cấu hình sẵn trong GitHub Actions Secret `TAURI_SIGNING_PRIVATE_KEY`.
