@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+src-tauri/target/
+src-tauri/gen/
+
+# Local models & runtime data
+models/
+*.onnx
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+*.log
+
+# C++ Virtual Camera temporary build outputs (compiled DLL is in src-tauri/resources/)
+vcam-filter/build/
+*.obj
+*.exp
+*.lib
+
+# Signing keys & local environment secrets (NEVER commit)
+*.key
+*.key.pub
+.env
+.env.*

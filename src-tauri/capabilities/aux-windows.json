@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "aux-windows",
+  "description": "Least-privilege capabilities for floating HUD, overlay, webcam and pin windows",
+  "windows": ["overlay", "recorder-hud", "webcam", "input-hud", "pin-*"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-close",
+    "core:window:allow-hide",
+    "core:window:allow-show",
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-size",
+    "core:window:allow-is-visible",
+    "core:window:allow-set-ignore-cursor-events",
+    "core:event:default"
+  ]
+}

@@ -1,0 +1,124 @@
+:root,
+[data-accent="cyber-cyan"] {
+  /* Liquid Glass Obsidian Surfaces */
+  --obsidian-void: #04060c;
+  --obsidian-base: #070b14;
+  --obsidian-shell: rgba(7, 10, 18, var(--shell-alpha, 0.84));
+  --obsidian-rail: rgba(11, 16, 28, 0.78);
+  --obsidian-sidebar: rgba(10, 15, 27, 0.72);
+  --obsidian-panel: rgba(12, 18, 32, 0.68);
+  --obsidian-elevated: rgba(16, 24, 42, 0.88);
+  --obsidian-hover: rgba(24, 36, 60, 0.82);
+  --obsidian-input: rgba(6, 9, 17, 0.78);
+  --obsidian-stage: #04060b;
+
+  /* Specular Glass Hairlines */
+  --border-hairline: rgba(255, 255, 255, 0.085);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --border-specular-top: rgba(255, 255, 255, 0.2);
+  --border-specular-cyan: rgba(34, 211, 238, 0.28);
+
+  /* Flagship Theme: Liquid Cyan & Electric Sapphire */
+  --accent-primary: #22d3ee;
+  --accent-primary-soft: #67e8f9;
+  --accent-primary-rgb: 34, 211, 238;
+  --accent-on-primary: #03111a;
+  --accent-primary-glow: rgba(34, 211, 238, 0.42);
+  --accent-primary-bg: rgba(34, 211, 238, 0.14);
+
+  --accent-secondary: #3b82f6;
+  --accent-secondary-soft: #60a5fa;
+  --accent-secondary-rgb: 59, 130, 246;
+  --accent-secondary-glow: rgba(59, 130, 246, 0.38);
+  --accent-secondary-bg: rgba(59, 130, 246, 0.15);
+
+  /* Technical Highlight (Ice Sapphire / Platinum) */
+  --accent-titanium: #7dd3fc;
+  --accent-titanium-glow: rgba(125, 211, 252, 0.34);
+  --accent-titanium-bg: rgba(56, 189, 248, 0.13);
+
+  /* Dynamic Refractive Aurora Backdrop */
+  --aurora-1: rgba(34, 211, 238, 0.13);
+  --aurora-2: rgba(59, 130, 246, 0.12);
+  --aurora-3: rgba(14, 165, 233, 0.06);
+
+  /* Semantic Studio Accents */
+  --accent-crimson: #f43f5e;
+  --accent-crimson-glow: rgba(244, 63, 94, 0.46);
+  --accent-emerald: #10b981;
+  --accent-emerald-bg: rgba(16, 185, 129, 0.14);
+  --accent-amber: #f59e0b;
+
+  /* Typography */
+  --text-primary: #f4f7fc;
+  --text-secondary: #98a6be;
+  --text-muted: #5c6a82;
+
+  --font-sans: "Plus Jakarta Sans", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+
+  /* Liquid Glass Depth Shadows */
+  --shadow-obsidian:
+    0 28px 72px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 0 0 1px rgba(34, 211, 238, 0.05);
+  --shadow-rail:
+    0 16px 40px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 1px 0 0 rgba(255, 255, 255, 0.08);
+  --shadow-card:
+    0 14px 36px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 1px 0 0 rgba(255, 255, 255, 0.05);
+  --shadow-pill:
+    0 16px 44px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+[data-accent="quantum-violet"] {
+  --accent-primary: #8b5cf6;
+  --accent-primary-soft: #a78bfa;
+  --accent-primary-rgb: 139, 92, 246;
+  --accent-on-primary: #ffffff;
+  --accent-primary-glow: rgba(139, 92, 246, 0.42);
+  --accent-primary-bg: rgba(139, 92, 246, 0.15);
+
+  --accent-secondary: #6366f1;
+  --accent-secondary-soft: #818cf8;
+  --accent-secondary-rgb: 99, 102, 241;
+  --accent-secondary-glow: rgba(99, 102, 241, 0.36);
+  --accent-secondary-bg: rgba(99, 102, 241, 0.15);
+
+  --accent-titanium: #c4b5fd;
+  --accent-titanium-glow: rgba(196, 181, 253, 0.34);
+  --accent-titanium-bg: rgba(167, 139, 250, 0.14);
+
+  --border-specular-cyan: rgba(167, 139, 250, 0.3);
+  --aurora-1: rgba(139, 92, 246, 0.14);
+  --aurora-2: rgba(99, 102, 241, 0.11);
+  --aurora-3: rgba(192, 132, 252, 0.06);
+}
+
+[data-accent="titanium-gold"] {
+  --accent-primary: #e2c285;
+  --accent-primary-soft: #f3dbb0;
+  --accent-primary-rgb: 226, 194, 133;
+  --accent-on-primary: #140f05;
+  --accent-primary-glow: rgba(226, 194, 133, 0.4);
+  --accent-primary-bg: rgba(226, 194, 133, 0.15);
+
+  --accent-secondary: #d97706;
+  --accent-secondary-soft: #fbbf24;
+  --accent-secondary-rgb: 217, 119, 6;
+  --accent-secondary-glow: rgba(245, 158, 11, 0.34);
+  --accent-secondary-bg: rgba(245, 158, 11, 0.14);
+
+  --accent-titanium: #f3dbb0;
+  --accent-titanium-glow: rgba(226, 194, 133, 0.35);
+  --accent-titanium-bg: rgba(226, 194, 133, 0.14);
+
+  --border-specular-cyan: rgba(226, 194, 133, 0.3);
+  --aurora-1: rgba(226, 194, 133, 0.12);
+  --aurora-2: rgba(217, 119, 6, 0.08);
+  --aurora-3: rgba(251, 191, 36, 0.05);
+}

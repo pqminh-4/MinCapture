@@ -1,0 +1,215 @@
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HotkeyConfig {
+    pub capture_region: String,
+    pub capture_fullscreen: String,
+    pub capture_ocr: String,
+    pub capture_scroll: String,
+    pub capture_color: String,
+    pub record_toggle: String,
+    pub pin_last: String,
+}
+
+impl Default for HotkeyConfig {
+    fn default() -> Self {
+        Self {
+            capture_region: "Ctrl+Shift+A".to_string(),
+            capture_fullscreen: "Ctrl+Shift+F".to_string(),
+            capture_ocr: "Ctrl+Shift+O".to_string(),
+            capture_scroll: "Ctrl+Shift+S".to_string(),
+            capture_color: "Ctrl+Shift+C".to_string(),
+            record_toggle: "Ctrl+Shift+R".to_string(),
+            pin_last: "Ctrl+Shift+P".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RecorderSettings {
+    pub fps: u32,
+    pub encoder: String, // "auto" | "h264_nvenc" | "hevc_nvenc" | "av1_nvenc" | "h264_qsv" | "h264_amf" | "libx264"
+    pub quality_cq: u32,
+    pub format: String, // "mp4" | "webm"
+    pub capture_system_audio: bool,
+    pub capture_microphone: bool,
+    pub mic_device: Option<String>,
+    pub show_webcam: bool,
+    pub webcam_shape: String, // "circle" | "squircle" | "rounded"
+    pub show_click_effects: bool,
+    pub show_keystrokes: bool,
+    pub hide_hud_from_capture: bool,
+}
+
+impl Default for RecorderSettings {
+    fn default() -> Self {
+        Self {
+            fps: 60,
+            encoder: "auto".to_string(),
+            quality_cq: 20,
+            format: "mp4".to_string(),
+            capture_system_audio: true,
+            capture_microphone: true,
+            mic_device: None,
+            show_webcam: false,
+            webcam_shape: "circle".to_string(),
+            show_click_effects: true,
+            show_keystrokes: false,
+            hide_hud_from_capture: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct OcrSettings {
+    pub engine: String,   // "ppocr-onnx" | "winrt"
+    pub language: String, // "vi-en" | "cjk-en" | "en"
+    pub auto_copy: bool,
+    pub auto_index_captures: bool,
+    pub preserve_code_indent: bool,
+}
+
+impl Default for OcrSettings {
+    fn default() -> Self {
+        Self {
+            engine: "ppocr-onnx".to_string(),
+            language: "vi-en".to_string(),
+            auto_copy: true,
+            auto_index_captures: true,
+            preserve_code_indent: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AppSettings {
+    pub language: String, // "vi" | "en"
+    pub save_dir: String,
+    pub file_name_template: String,
+    pub image_format: String, // "png" | "jpg" | "webp"
+    pub auto_copy_screenshot: bool,
+    pub open_studio_after_capture: bool,
+    pub glass_alpha: u8,      // 140..245
+    pub accent_theme: String, // "cyber-cyan" | "quantum-violet" | "titanium-gold"
+    pub ui_theme_v2_migrated: bool,
+    pub launch_at_startup: bool,
+    pub minimize_to_tray: bool,
+    pub delay_seconds: u32,
+    pub hotkeys: HotkeyConfig,
+    pub recorder: RecorderSettings,
+    pub ocr: OcrSettings,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            language: "vi".to_string(),
+            save_dir: String::new(),
+            file_name_template: "MinCapture_{YYYY}-{MM}-{DD}_{HH}-{mm}-{ss}".to_string(),
+            image_format: "png".to_string(),
+            auto_copy_screenshot: true,
+            open_studio_after_capture: true,
+            glass_alpha: 214,
+            accent_theme: "cyber-cyan".to_string(),
+            ui_theme_v2_migrated: true,
+            launch_at_startup: false,
+            minimize_to_tray: true,
+            delay_seconds: 0,
+            hotkeys: HotkeyConfig::default(),
+            recorder: RecorderSettings::default(),
+            ocr: OcrSettings::default(),
+        }
+    }
+}
+
+impl AppSettings {
+    pub fn default_with_dir(save_dir: &Path) -> Self {
+        Self {
+            save_dir: save_dir.to_string_lossy().to_string(),
+            ..Self::default()
+        }
+    }
+
+    pub fn validate_and_clamp(&mut self, fallback_save_dir: &Path) -> Result<(), String> {
+        self.glass_alpha = self.glass_alpha.clamp(140, 245);
+        self.delay_seconds = self.delay_seconds.min(30);
+        self.recorder.fps = self.recorder.fps.clamp(15, 120);
+        self.recorder.quality_cq = self.recorder.quality_cq.clamp(12, 35);
+        if self.language != "en" {
+            self.language = "vi".to_string();
+        }
+        if !matches!(self.image_format.as_str(), "png" | "jpg" | "webp") {
+            self.image_format = "png".to_string();
+        }
+        if !matches!(self.recorder.format.as_str(), "mp4" | "webm") {
+            self.recorder.format = "mp4".to_string();
+        }
+        if self.file_name_template.trim().is_empty() {
+            self.file_name_template = "MinCapture_{YYYY}-{MM}-{DD}_{HH}-{mm}-{ss}".to_string();
+        }
+        if self.save_dir.trim().is_empty() {
+            self.save_dir = fallback_save_dir.to_string_lossy().to_string();
+        }
+        let dir = Path::new(&self.save_dir);
+        if dir.exists() && !dir.is_dir() {
+            return Err(format!("Save path is not a directory: {}", self.save_dir));
+        }
+        std::fs::create_dir_all(dir)
+            .map_err(|e| format!("Cannot create or access save folder '{}': {e}", self.save_dir))?;
+        Ok(())
+    }
+
+    pub fn load_or_default(path: &Path, default_save_dir: &Path) -> Self {
+        if let Ok(raw) = std::fs::read_to_string(path) {
+            if let Ok(mut parsed) = serde_json::from_str::<AppSettings>(&raw) {
+                if parsed.save_dir.trim().is_empty() {
+                    parsed.save_dir = default_save_dir.to_string_lossy().to_string();
+                }
+                if !parsed.ui_theme_v2_migrated {
+                    if parsed.accent_theme == "quantum-violet" || parsed.accent_theme.is_empty() {
+                        parsed.accent_theme = "cyber-cyan".to_string();
+                    }
+                    parsed.ui_theme_v2_migrated = true;
+                    let _ = parsed.save(path);
+                }
+                let _ = parsed.validate_and_clamp(default_save_dir);
+                return parsed;
+            }
+        }
+        let defaults = Self::default_with_dir(default_save_dir);
+        let _ = defaults.save(path);
+        defaults
+    }
+
+    pub fn save(&self, path: &Path) -> Result<(), String> {
+        let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, &json).map_err(|e| e.to_string())?;
+        if std::fs::rename(&tmp, path).is_err() {
+            std::fs::copy(&tmp, path).map_err(|e| e.to_string())?;
+            let _ = std::fs::remove_file(&tmp);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partial_settings_json_preserves_existing_values_without_reset() {
+        let partial = r#"{ "language": "en", "glassAlpha": 180, "minimizeToTray": false }"#;
+        let parsed: AppSettings = serde_json::from_str(partial).expect("deserialize partial");
+        assert_eq!(parsed.language, "en");
+        assert_eq!(parsed.glass_alpha, 180);
+        assert!(!parsed.minimize_to_tray);
+        assert_eq!(parsed.image_format, "png");
+        assert_eq!(parsed.hotkeys.capture_region, "Ctrl+Shift+A");
+    }
+}
