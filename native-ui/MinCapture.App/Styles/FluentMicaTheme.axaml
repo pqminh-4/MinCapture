@@ -1,0 +1,318 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://MinCapture/Styles/BrandIcons.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <!-- ========================================================================= -->
+      <!-- AURORA LIQUID GLASS SAPPHIRE v2 — Luminous Milky Frosted Crystal Fidelity -->
+      <!-- ========================================================================= -->
+
+      <!-- Detached Floating Frosted-Glass Left Sidebar (Bright Milky Sapphire Glass) -->
+      <LinearGradientBrush x:Key="GlassSidebarBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Offset="0.0" Color="#744E6A8E" />
+        <GradientStop Offset="0.45" Color="#58375173" />
+        <GradientStop Offset="0.80" Color="#6A48668B" />
+        <GradientStop Offset="1.0" Color="#56344E70" />
+      </LinearGradientBrush>
+
+      <!-- Crisp Optical Specular Rim Borders (Bright White-Ice Top-Left Glass Refraction) -->
+      <LinearGradientBrush x:Key="SpecularRimStrong" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Offset="0.0" Color="#B0FFFFFF" />
+        <GradientStop Offset="0.22" Color="#5EFFFFFF" />
+        <GradientStop Offset="0.65" Color="#26FFFFFF" />
+        <GradientStop Offset="1.0" Color="#48C2E4FF" />
+      </LinearGradientBrush>
+
+      <LinearGradientBrush x:Key="SpecularRimSoft" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Offset="0.0" Color="#78FFFFFF" />
+        <GradientStop Offset="0.30" Color="#34FFFFFF" />
+        <GradientStop Offset="0.80" Color="#1CFFFFFF" />
+        <GradientStop Offset="1.0" Color="#30B8DEFF" />
+      </LinearGradientBrush>
+
+      <!-- Hero Spatial Frosted Deck (Luminous Translucent Sapphire-Ice Glass) -->
+      <LinearGradientBrush x:Key="HeroGlassSurface" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Offset="0.0" Color="#7A527297" />
+        <GradientStop Offset="0.42" Color="#623C597C" />
+        <GradientStop Offset="0.78" Color="#724D7198" />
+        <GradientStop Offset="1.0" Color="#66406084" />
+      </LinearGradientBrush>
+
+      <!-- Crisp Diagonal Optical Glass Reflection across Hero Deck -->
+      <LinearGradientBrush x:Key="HeroGlassSheen" StartPoint="0%,0%" EndPoint="72%,100%">
+        <GradientStop Offset="0.0" Color="#34FFFFFF" />
+        <GradientStop Offset="0.34" Color="#1CE0F2FF" />
+        <GradientStop Offset="0.44" Color="#08FFFFFF" />
+        <GradientStop Offset="0.62" Color="#18BFE4FF" />
+        <GradientStop Offset="0.66" Color="#00FFFFFF" />
+        <GradientStop Offset="1.0" Color="#00FFFFFF" />
+      </LinearGradientBrush>
+
+      <!-- Sculpted Liquid-Glass Primary CTA Button (Radiant Ice-Sky -> Sapphire) -->
+      <LinearGradientBrush x:Key="LiquidPrimaryBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Offset="0.0" Color="#8ED8FF" />
+        <GradientStop Offset="0.42" Color="#56A5FA" />
+        <GradientStop Offset="1.0" Color="#3873E3" />
+      </LinearGradientBrush>
+
+      <LinearGradientBrush x:Key="LiquidPrimaryHoverBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Offset="0.0" Color="#A3E0FF" />
+        <GradientStop Offset="0.42" Color="#69B2FF" />
+        <GradientStop Offset="1.0" Color="#4482EE" />
+      </LinearGradientBrush>
+
+      <!-- Gleaming Frosted Crystal Squircle Action Tiles (Matches Demo's Bright Ice Cubes!) -->
+      <LinearGradientBrush x:Key="CrystalTileBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Offset="0.0" Color="#9689ABC9" />
+        <GradientStop Offset="0.42" Color="#725D7FA3" />
+        <GradientStop Offset="1.0" Color="#80698EB4" />
+      </LinearGradientBrush>
+
+      <LinearGradientBrush x:Key="CrystalTileHoverBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Offset="0.0" Color="#B49EC0DF" />
+        <GradientStop Offset="0.42" Color="#8C7095BD" />
+        <GradientStop Offset="1.0" Color="#9A7FA6CE" />
+      </LinearGradientBrush>
+
+      <!-- Active Sidebar Glass Pill with Optical Top Gloss -->
+      <LinearGradientBrush x:Key="ActiveNavPillBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Offset="0.0" Color="#BE7FB1E3" />
+        <GradientStop Offset="0.45" Color="#8E5686BA" />
+        <GradientStop Offset="1.0" Color="#9E6899CC" />
+      </LinearGradientBrush>
+
+      <!-- Milky Frosted Glass Cards & Status Pills -->
+      <LinearGradientBrush x:Key="FrostedCardGradient" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Offset="0.0" Color="#724A688C" />
+        <GradientStop Offset="0.55" Color="#5A365173" />
+        <GradientStop Offset="1.0" Color="#643E5C80" />
+      </LinearGradientBrush>
+
+      <LinearGradientBrush x:Key="FrostedCardHoverGradient" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Offset="0.0" Color="#8C597BA3" />
+        <GradientStop Offset="0.55" Color="#7043638B" />
+        <GradientStop Offset="1.0" Color="#7E4F739C" />
+      </LinearGradientBrush>
+
+      <LinearGradientBrush x:Key="FrostedPillGradient" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Offset="0.0" Color="#76537396" />
+        <GradientStop Offset="1.0" Color="#5C3D5A7D" />
+      </LinearGradientBrush>
+
+      <SolidColorBrush x:Key="SurfaceCardBrush" Color="#643E5A7D" />
+      <SolidColorBrush x:Key="SurfaceCardHoverBrush" Color="#824F7098" />
+      <SolidColorBrush x:Key="SurfacePillBrush" Color="#6848678B" />
+      <SolidColorBrush x:Key="SurfaceSubtleBrush" Color="#2CFFFFFF" />
+      <SolidColorBrush x:Key="SurfaceStageBrush" Color="#D60B1526" />
+      <SolidColorBrush x:Key="CardBorderBrush" Color="#44FFFFFF" />
+      <SolidColorBrush x:Key="CardBorderStrongBrush" Color="#78FFFFFF" />
+      <SolidColorBrush x:Key="PrimaryTextBrush" Color="#F7FAFF" />
+      <SolidColorBrush x:Key="SecondaryTextBrush" Color="#C2D5EB" />
+      <SolidColorBrush x:Key="MutedIceBrush" Color="#A7C0DC" />
+      <SolidColorBrush x:Key="FluentAccentBrush" Color="#78CEFF" />
+      <SolidColorBrush x:Key="FluentAccentHoverBrush" Color="#93DBFF" />
+      <SolidColorBrush x:Key="FluentAccentTextBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="StatusOkBrush" Color="#34D399" />
+      <SolidColorBrush x:Key="StatusWarnBrush" Color="#FBBF24" />
+      <SolidColorBrush x:Key="StatusDangerBrush" Color="#F87171" />
+
+      <FontFamily x:Key="AppFont">Segoe UI Variable, Segoe UI, Inter, Arial</FontFamily>
+      <FontFamily x:Key="MonoFont">Cascadia Code, Consolas, monospace</FontFamily>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <!-- Base Window Typography -->
+  <Style Selector="Window">
+    <Setter Property="FontFamily" Value="{DynamicResource AppFont}" />
+    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+  </Style>
+
+  <!-- Floating Frosted-Glass Sidebar Island -->
+  <Style Selector="Border.glass-sidebar">
+    <Setter Property="Background" Value="{DynamicResource GlassSidebarBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SpecularRimStrong}" />
+    <Setter Property="BorderThickness" Value="1.2" />
+    <Setter Property="CornerRadius" Value="20" />
+    <Setter Property="BoxShadow" Value="0 16 40 0 #3C071121, inset 0 1 0 0 #66FFFFFF" />
+  </Style>
+
+  <!-- Sidebar Navigation Pill Button -->
+  <Style Selector="Button.nav-pill">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="#E6F0FC" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="13,10" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FontSize" Value="13.5" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="Button.nav-pill:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#2CFFFFFF" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+  <Style Selector="Button.nav-pill.active">
+    <Setter Property="Background" Value="{DynamicResource ActiveNavPillBrush}" />
+    <Setter Property="BorderBrush" Value="#B8FFFFFF" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.nav-pill.active:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ActiveNavPillBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <!-- Sculpted Frosted Glass Card -->
+  <Style Selector="Border.fluent-card">
+    <Setter Property="Background" Value="{DynamicResource FrostedCardGradient}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SpecularRimSoft}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="Padding" Value="16" />
+    <Setter Property="BoxShadow" Value="0 10 28 0 #30071121, inset 0 1 0 0 #38FFFFFF" />
+  </Style>
+
+  <!-- Hero Spatial Frosted Deck Card -->
+  <Style Selector="Border.hero-glass-deck">
+    <Setter Property="Background" Value="{DynamicResource HeroGlassSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SpecularRimStrong}" />
+    <Setter Property="BorderThickness" Value="1.2" />
+    <Setter Property="CornerRadius" Value="22" />
+    <Setter Property="BoxShadow" Value="0 18 44 0 #3E060F1E, inset 0 1 0 0 #66FFFFFF" />
+  </Style>
+
+  <!-- Recent Capture Hoverable Milky Glass Card -->
+  <Style Selector="Border.media-glass-card">
+    <Setter Property="Background" Value="{DynamicResource FrostedCardGradient}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SpecularRimSoft}" />
+    <Setter Property="BorderThickness" Value="1.1" />
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="Padding" Value="10" />
+    <Setter Property="BoxShadow" Value="0 10 26 0 #30060F1E, inset 0 1 0 0 #44FFFFFF" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Border.media-glass-card:pointerover">
+    <Setter Property="Background" Value="{DynamicResource FrostedCardHoverGradient}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SpecularRimStrong}" />
+  </Style>
+
+  <!-- Frosted Glass Status Capsule Pill -->
+  <Style Selector="Border.status-chip">
+    <Setter Property="Background" Value="{DynamicResource FrostedPillGradient}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SpecularRimSoft}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Padding" Value="14,7" />
+    <Setter Property="BoxShadow" Value="0 4 14 0 #26060F1E, inset 0 1 0 0 #48FFFFFF" />
+  </Style>
+
+  <!-- Sculpted Liquid-Glass Primary CTA Button -->
+  <Style Selector="Button.fluent-primary">
+    <Setter Property="Background" Value="{DynamicResource LiquidPrimaryBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SpecularRimStrong}" />
+    <Setter Property="BorderThickness" Value="1.2" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Padding" Value="16,9" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.fluent-primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource LiquidPrimaryHoverBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <!-- Gleaming Frosted Crystal Squircle Action Tile -->
+  <Style Selector="Button.crystal-squircle">
+    <Setter Property="Background" Value="{DynamicResource CrystalTileBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SpecularRimStrong}" />
+    <Setter Property="BorderThickness" Value="1.35" />
+    <Setter Property="CornerRadius" Value="20" />
+    <Setter Property="Width" Value="84" />
+    <Setter Property="Height" Value="84" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.crystal-squircle:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CrystalTileHoverBrush}" />
+    <Setter Property="BorderBrush" Value="#D8FFFFFF" />
+  </Style>
+
+  <!-- Secondary Frosted Glass Button -->
+  <Style Selector="Button.glass-btn">
+    <Setter Property="Background" Value="{DynamicResource FrostedPillGradient}" />
+    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SpecularRimSoft}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="12,7" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.glass-btn:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource FrostedCardHoverGradient}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SpecularRimStrong}" />
+  </Style>
+
+  <!-- Subtle Icon Action Button -->
+  <Style Selector="Button.icon-btn">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="7,6" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.icon-btn:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#32FFFFFF" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <!-- Live / Danger Recording Button -->
+  <Style Selector="Button.fluent-danger">
+    <Setter Property="Background" Value="#E11D48" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="BorderBrush" Value="#88FFFFFF" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Padding" Value="14,8" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <!-- Milky Frosted Glass Search Input Pill -->
+  <Style Selector="TextBox.glass-search">
+    <Setter Property="Background" Value="{DynamicResource FrostedPillGradient}" />
+    <Setter Property="Foreground" Value="#F7FAFF" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SpecularRimSoft}" />
+    <Setter Property="BorderThickness" Value="1.1" />
+    <Setter Property="CornerRadius" Value="20" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <!-- Typography Helpers -->
+  <Style Selector="TextBlock.section-title">
+    <Setter Property="FontSize" Value="14.5" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.muted">
+    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
+  <Style Selector="TextBlock.mono">
+    <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
+  </Style>
+</Styles>

@@ -77,7 +77,7 @@ async fn run_cancellable_countdown(
         if elapsed_ms >= total_ms {
             break;
         }
-        let rem_sec = ((total_ms - elapsed_ms + 999) / 1000) as u32;
+        let rem_sec = (total_ms - elapsed_ms).div_ceil(1000) as u32;
         if last_emitted != Some(rem_sec) {
             last_emitted = Some(rem_sec);
             let _ = app.emit(
@@ -703,10 +703,10 @@ pub async fn run_scrolling_capture(
 
     let max_f = max_frames.unwrap_or(18).clamp(2, 60);
     let delay = step_delay_ms.unwrap_or(260).clamp(120, 1500);
-    let app_for_scroll = app.clone();
+    let sink_for_scroll = crate::tauri_event_sink(&app);
     let stitched_res = tokio::task::spawn_blocking(move || {
         crate::capture::scroll::capture_scrolling_region(
-            Some(&app_for_scroll),
+            Some(&sink_for_scroll),
             x,
             y,
             width,

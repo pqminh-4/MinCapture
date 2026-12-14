@@ -1,0 +1,175 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:MinCapture.App.Views"
+        xmlns:ctrl="using:MinCapture.App.Controls"
+        x:Class="MinCapture.App.MainWindow"
+        Title="MinCapture"
+        Icon="/Assets/mincapture.ico"
+        Width="1300" Height="820"
+        MinWidth="1020" MinHeight="660"
+        WindowStartupLocation="CenterScreen"
+        Background="Transparent"
+        TransparencyLevelHint="AcrylicBlur, Mica, None"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="PreferSystemChrome"
+        ExtendClientAreaTitleBarHeightHint="44">
+  <Grid ClipToBounds="True">
+    <!-- Gaussian-Blurred Silky Aurora Frosted Backdrop (true visionOS optical diffusion, zero hard edges) -->
+    <ctrl:AuroraGlassBackdropControl>
+      <ctrl:AuroraGlassBackdropControl.Effect>
+        <BlurEffect Radius="84" />
+      </ctrl:AuroraGlassBackdropControl.Effect>
+    </ctrl:AuroraGlassBackdropControl>
+
+    <!-- Subtle Frosted Sapphire Glass Tint + Crisp Optical Top-Rim Specular Flare -->
+    <Border Background="#20182A42" IsHitTestVisible="False" />
+    <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource SpecularRimStrong}" IsHitTestVisible="False" />
+    <Border Height="2" Width="320" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,260,0"
+            IsHitTestVisible="False">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0%,50%" EndPoint="100%,50%">
+          <GradientStop Offset="0.0" Color="#00FFFFFF" />
+          <GradientStop Offset="0.5" Color="#F2FFFFFF" />
+          <GradientStop Offset="1.0" Color="#00FFFFFF" />
+        </LinearGradientBrush>
+      </Border.Background>
+    </Border>
+
+    <!-- Main 2-Column Floating Glass Architecture (Matches Concept 3) -->
+    <Grid ColumnDefinitions="232,*">
+
+      <!-- LEFT DETACHED FLOATING FROSTED-GLASS SIDEBAR ISLAND -->
+      <Border Grid.Column="0" Classes="glass-sidebar" Margin="14,14,0,14">
+        <Grid RowDefinitions="Auto,*,Auto">
+
+          <!-- Top Brand Header (Draggable) -->
+          <Grid x:Name="SidebarDragHeader" Grid.Row="0" Margin="18,22,18,24" Background="Transparent">
+            <StackPanel Orientation="Horizontal" Spacing="11" VerticalAlignment="Center" IsHitTestVisible="False">
+              <Border CornerRadius="9" BoxShadow="0 4 14 0 #662A7BF6">
+                <Image Source="/Assets/mincapture-logo.png" Width="34" Height="34" />
+              </Border>
+              <TextBlock Text="MinCapture" FontSize="18" FontWeight="SemiBold" Foreground="#FFFFFF"
+                         VerticalAlignment="Center" LetterSpacing="-0.3" />
+            </StackPanel>
+          </Grid>
+
+          <!-- Primary Floating Navigation Pills -->
+          <StackPanel Grid.Row="1" Spacing="6" Margin="12,0">
+            <Button x:Name="NavHomeBtn" Classes="nav-pill active" Tag="home" Click="OnNavButtonClick">
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <Path Data="{StaticResource IconHome}" Stroke="#FFFFFF" StrokeThickness="1.7"
+                      Stretch="Uniform" Width="17" Height="17" VerticalAlignment="Center" />
+                <TextBlock x:Name="NavHomeText" Text="Trang chủ" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+
+            <Button x:Name="NavBroadcastBtn" Classes="nav-pill" Tag="broadcast" Click="OnNavButtonClick">
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <Path Data="{StaticResource IconBroadcast}" Stroke="#D4E2F4" StrokeThickness="1.7"
+                      Stretch="Uniform" Width="17" Height="17" VerticalAlignment="Center" />
+                <TextBlock x:Name="NavBroadcastText" Text="Broadcast Studio" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+
+            <Button x:Name="NavAnnotationBtn" Classes="nav-pill" Tag="annotation" Click="OnNavButtonClick">
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <Path Data="{StaticResource IconAnnotate}" Stroke="#D4E2F4" StrokeThickness="1.7"
+                      Stretch="Uniform" Width="17" Height="17" VerticalAlignment="Center" />
+                <TextBlock x:Name="NavAnnotationText" Text="Annotation Studio" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+
+            <Button x:Name="NavLibraryBtn" Classes="nav-pill" Tag="library" Click="OnNavButtonClick">
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <Path Data="{StaticResource IconOcrLibrary}" Stroke="#D4E2F4" StrokeThickness="1.7"
+                      Stretch="Uniform" Width="17" Height="17" VerticalAlignment="Center" />
+                <TextBlock x:Name="NavLibraryText" Text="Thư viện OCR" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+
+          <!-- Bottom Footer (Settings + Live DX12 Indicator) -->
+          <StackPanel Grid.Row="2" Spacing="10" Margin="12,0,12,18">
+            <Button x:Name="NavSettingsBtn" Classes="nav-pill" Tag="settings" Click="OnNavButtonClick">
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <Path Data="{StaticResource IconSettings}" Stroke="#D4E2F4" StrokeThickness="1.65"
+                      Stretch="Uniform" Width="17" Height="17" VerticalAlignment="Center" />
+                <TextBlock x:Name="NavSettingsText" Text="Cài đặt" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="14,2,0,0">
+              <Border x:Name="SidebarStatusDot" Width="8" Height="8" CornerRadius="99" Background="#34D399"
+                      BoxShadow="0 0 8 1 #AA34D399" VerticalAlignment="Center" />
+              <TextBlock x:Name="SidebarStatusText" Text="DX12 Sẵn sàng" FontSize="12"
+                         Foreground="{DynamicResource MutedIceBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- RIGHT SPATIAL WORKSPACE -->
+      <Grid Grid.Column="1" RowDefinitions="Auto,*">
+
+        <!-- Top Drag Strip + Frosted Search Pill + 3 Translucent Status Pills (No Light/Dark Toggle) -->
+        <Grid x:Name="TitleBarGrid" Grid.Row="0" Background="Transparent"
+              Margin="22,34,24,10" ColumnDefinitions="Auto,*,Auto">
+
+          <!-- Left: Frosted Glass Search Pill with Nested Ctrl+K Badge -->
+          <TextBox x:Name="GlobalSearchBox" Grid.Column="0" Classes="glass-search"
+                   Width="348" Height="38"
+                   Watermark="Tìm ảnh chụp &amp; văn bản OCR..."
+                   KeyDown="OnGlobalSearchKeyDown">
+            <TextBox.InnerLeftContent>
+              <Path Data="{StaticResource IconSearch}" Stroke="#9FB6D4" StrokeThickness="1.7"
+                    Stretch="Uniform" Width="14" Height="14" Margin="12,0,2,0" VerticalAlignment="Center" />
+            </TextBox.InnerLeftContent>
+            <TextBox.InnerRightContent>
+              <Border Background="#22FFFFFF" CornerRadius="6" Padding="7,2" Margin="0,0,7,0" VerticalAlignment="Center">
+                <TextBlock Text="Ctrl+K" FontSize="11" FontFamily="{DynamicResource MonoFont}" Foreground="#BDD1EA" />
+              </Border>
+            </TextBox.InnerRightContent>
+          </TextBox>
+
+          <!-- Right: 3 Optical Frosted Status Pills -->
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Border Classes="status-chip">
+              <TextBlock x:Name="PillGpuText" Text="60 FPS GPU" FontSize="12" FontWeight="Medium" Foreground="#E4EFFD" />
+            </Border>
+            <Border x:Name="PillVcamBorder" Classes="status-chip">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Ellipse x:Name="PillVcamDot" Width="6" Height="6" Fill="#67C6FF" IsVisible="False" VerticalAlignment="Center" />
+                <TextBlock x:Name="PillVcamText" Text="Virtual Cam Sẵn sàng" FontSize="12" FontWeight="Medium" Foreground="#E4EFFD" />
+              </StackPanel>
+            </Border>
+            <Border Classes="status-chip">
+              <TextBlock x:Name="PillOcrText" Text="PP-OCRv5" FontSize="12" FontWeight="Medium" Foreground="#E4EFFD" />
+            </Border>
+          </StackPanel>
+        </Grid>
+
+        <!-- Invisible Top-Edge Window Drag Strip above content (for easy dragging next to caption controls) -->
+        <Border x:Name="TopWindowDragStrip" Grid.Row="0" Height="32" VerticalAlignment="Top"
+                Margin="0,0,140,0" Background="Transparent" />
+
+        <!-- Active View Host + Floating Liquid Glass Toast -->
+        <Grid Grid.Row="1">
+          <views:HubView x:Name="HubPage" IsVisible="True" />
+          <views:BroadcastStudioView x:Name="BroadcastPage" IsVisible="False" />
+          <views:AnnotationStudioView x:Name="AnnotationPage" IsVisible="False" />
+          <views:VideoTrimmerView x:Name="VideoTrimmerPage" IsVisible="False" />
+          <views:LibraryView x:Name="LibraryPage" IsVisible="False" />
+          <views:SettingsView x:Name="SettingsPage" IsVisible="False" />
+
+          <!-- Floating Optical Glass Toast -->
+          <Border x:Name="ToastBanner" IsVisible="False" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                  Margin="0,0,24,20" MaxWidth="440" Padding="15,10" CornerRadius="14"
+                  Background="#E615243A" BorderBrush="{DynamicResource SpecularRimStrong}" BorderThickness="1"
+                  BoxShadow="0 12 28 0 #55030914">
+            <TextBlock x:Name="ToastText" Foreground="#FFFFFF" FontSize="12.5" TextWrapping="Wrap" />
+          </Border>
+        </Grid>
+      </Grid>
+    </Grid>
+  </Grid>
+</Window>

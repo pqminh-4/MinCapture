@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <cstring>
 #include <mutex>
+#include <new>
 #include <thread>
 #include <vector>
 
@@ -176,37 +177,48 @@ static bool ExtractVideoParams(
     int& outWidth,
     int& outHeight,
     bool& outBottomUp,
-    REFERENCE_TIME& outAvgTime
+    REFERENCE_TIME& outAvgTime,
+    int* outStridePixels = nullptr,
+    bool allowGpuAlignedStride = false
 ) {
     if (!pmt || !IsEqualGUID(pmt->majortype, MEDIATYPE_Video)) return false;
     if (!IsSupportedSubtype(pmt->subtype)) return false;
 
     const BITMAPINFOHEADER* bih = nullptr;
+    RECT rcTarget{};
     REFERENCE_TIME avgTime = 10000000LL / 30;
 
     if (IsEqualGUID(pmt->formattype, FORMAT_VideoInfo) &&
         pmt->cbFormat >= sizeof(VIDEOINFOHEADER) && pmt->pbFormat) {
         const auto* vih = reinterpret_cast<const VIDEOINFOHEADER*>(pmt->pbFormat);
         bih = &vih->bmiHeader;
+        rcTarget = vih->rcTarget;
         if (vih->AvgTimePerFrame > 0) avgTime = vih->AvgTimePerFrame;
     } else if (IsEqualGUID(pmt->formattype, FORMAT_VideoInfo2) &&
                pmt->cbFormat >= sizeof(VIDEOINFOHEADER2) && pmt->pbFormat) {
         const auto* vih2 = reinterpret_cast<const VIDEOINFOHEADER2*>(pmt->pbFormat);
         bih = &vih2->bmiHeader;
+        rcTarget = vih2->rcTarget;
         if (vih2->AvgTimePerFrame > 0) avgTime = vih2->AvgTimePerFrame;
     } else {
         return false;
     }
 
-    const int w = bih->biWidth;
+    const int rawW = std::abs(bih->biWidth);
     const int rawH = bih->biHeight;
     const int h = std::abs(rawH);
-    if (w < 160 || w > static_cast<int>(VCAM_MAX_WIDTH) || (w & 1) != 0) return false;
+    const int targetW = (rcTarget.right > rcTarget.left) ? (rcTarget.right - rcTarget.left) : 0;
+    const int displayW = (targetW >= 160 && targetW <= rawW) ? targetW : rawW;
+    const int maxStrideW = allowGpuAlignedStride ? 4096 : static_cast<int>(VCAM_MAX_WIDTH);
+
+    if (displayW < 160 || displayW > static_cast<int>(VCAM_MAX_WIDTH) || (displayW & 1) != 0) return false;
+    if (rawW < displayW || rawW > maxStrideW || (rawW & 1) != 0) return false;
     if (h < 120 || h > static_cast<int>(VCAM_MAX_HEIGHT) || (h & 1) != 0) return false;
 
     outSubtype = pmt->subtype;
-    outWidth = w;
+    outWidth = displayW;
     outHeight = h;
+    if (outStridePixels) *outStridePixels = rawW;
     // DirectShow convention: RGB with positive biHeight is bottom-up; YUV is always top-down
     outBottomUp = (IsEqualGUID(pmt->subtype, MEDIASUBTYPE_RGB32) ||
                    IsEqualGUID(pmt->subtype, MEDIASUBTYPE_RGB24)) && (rawH > 0);
@@ -322,6 +334,7 @@ struct ScaleMapCache {
     int dw = 0;
     int dh = 0;
     bool flipH = false;
+    // Letterbox/pillarbox map: -1 indicates Obsidian dark bar outside aspect-fitted content
     std::vector<int> mapX;
     std::vector<int> mapY;
 
@@ -336,37 +349,52 @@ struct ScaleMapCache {
         dh = dstH;
         flipH = mirrorH;
 
-        const double srcAspect = static_cast<double>(sw) / static_cast<double>(std::max(1, sh));
-        const double dstAspect = static_cast<double>(dw) / static_cast<double>(std::max(1, dh));
-
-        double cropW = static_cast<double>(sw);
-        double cropH = static_cast<double>(sh);
-        double offX = 0.0;
-        double offY = 0.0;
-        if (srcAspect > dstAspect + 0.001) {
-            cropW = static_cast<double>(sh) * dstAspect;
-            offX = (static_cast<double>(sw) - cropW) * 0.5;
-        } else if (dstAspect > srcAspect + 0.001) {
-            cropH = static_cast<double>(sw) / dstAspect;
-            offY = (static_cast<double>(sh) - cropH) * 0.5;
-        }
+        const double scale = std::min(
+            static_cast<double>(dw) / static_cast<double>(std::max(1, sw)),
+            static_cast<double>(dh) / static_cast<double>(std::max(1, sh))
+        );
+        const double fitW = static_cast<double>(sw) * scale;
+        const double fitH = static_cast<double>(sh) * scale;
+        const double padX = (static_cast<double>(dw) - fitW) * 0.5;
+        const double padY = (static_cast<double>(dh) - fitH) * 0.5;
 
         mapX.resize(static_cast<size_t>(dw));
         mapY.resize(static_cast<size_t>(dh));
         for (int x = 0; x < dw; ++x) {
-            int sx = static_cast<int>(offX + (static_cast<double>(x) + 0.5) * cropW / static_cast<double>(dw));
-            sx = std::clamp(sx, 0, sw - 1);
-            if (flipH) sx = (sw - 1) - sx;
-            mapX[static_cast<size_t>(x)] = sx;
+            const double lx = (static_cast<double>(x) + 0.5) - padX;
+            if (lx < 0.0 || lx >= fitW) {
+                mapX[static_cast<size_t>(x)] = -1;
+            } else {
+                int sx = std::clamp(static_cast<int>(lx / scale), 0, sw - 1);
+                if (flipH) sx = (sw - 1) - sx;
+                mapX[static_cast<size_t>(x)] = sx;
+            }
         }
         for (int y = 0; y < dh; ++y) {
-            int sy = static_cast<int>(offY + (static_cast<double>(y) + 0.5) * cropH / static_cast<double>(dh));
-            mapY[static_cast<size_t>(y)] = std::clamp(sy, 0, sh - 1);
+            const double ly = (static_cast<double>(y) + 0.5) - padY;
+            if (ly < 0.0 || ly >= fitH) {
+                mapY[static_cast<size_t>(y)] = -1;
+            } else {
+                mapY[static_cast<size_t>(y)] = std::clamp(static_cast<int>(ly / scale), 0, sh - 1);
+            }
         }
     }
 };
 
-// Convert top-down RGBA32 source (sw x sh) with optional scaling + horizontal flip
+static inline void SampleSrcPixel(const uint8_t* srcRgba, int sw, int sx, int sy, int& r, int& g, int& b) {
+    if (sx < 0 || sy < 0) {
+        r = 6;
+        g = 8;
+        b = 14;
+        return;
+    }
+    const uint8_t* p = srcRgba + (static_cast<size_t>(sy) * static_cast<size_t>(sw) + static_cast<size_t>(sx)) * 4u;
+    r = p[0];
+    g = p[1];
+    b = p[2];
+}
+
+// Convert top-down RGBA32 source (sw x sh) with aspect-preserving letterbox + horizontal flip
 // directly into the negotiated DirectShow format (NV12 / YUY2 / RGB32 / RGB24),
 // honoring any downstream renderer stride (`dstStridePixels >= dw`).
 static void ConvertRgbaToOutput(
@@ -392,71 +420,76 @@ static void ConvertRgbaToOutput(
         uint8_t* uvPlane = dst + static_cast<size_t>(stridePx) * static_cast<size_t>(dh);
 
         for (int y = 0; y < dh; ++y) {
-            const uint8_t* sRow = srcRgba + static_cast<size_t>(mapY[y]) * static_cast<size_t>(sw) * 4u;
+            const int sy = mapY[y];
             uint8_t* yRow = yPlane + static_cast<size_t>(y) * static_cast<size_t>(stridePx);
             for (int x = 0; x < dw; ++x) {
-                const uint8_t* p = sRow + static_cast<size_t>(mapX[x]) * 4u;
-                yRow[x] = RgbToY(p[0], p[1], p[2]);
+                int r, g, b;
+                SampleSrcPixel(srcRgba, sw, mapX[x], sy, r, g, b);
+                yRow[x] = RgbToY(r, g, b);
             }
         }
         for (int y = 0; y < dh; y += 2) {
-            const uint8_t* sRow0 = srcRgba + static_cast<size_t>(mapY[y]) * static_cast<size_t>(sw) * 4u;
-            const uint8_t* sRow1 = srcRgba + static_cast<size_t>(mapY[std::min(y + 1, dh - 1)]) * static_cast<size_t>(sw) * 4u;
+            const int sy0 = mapY[y];
+            const int sy1 = mapY[std::min(y + 1, dh - 1)];
             uint8_t* uvRow = uvPlane + static_cast<size_t>(y / 2) * static_cast<size_t>(stridePx);
             for (int x = 0; x < dw; x += 2) {
                 const int sx0 = mapX[x];
                 const int sx1 = mapX[std::min(x + 1, dw - 1)];
-                const uint8_t* p00 = sRow0 + static_cast<size_t>(sx0) * 4u;
-                const uint8_t* p01 = sRow0 + static_cast<size_t>(sx1) * 4u;
-                const uint8_t* p10 = sRow1 + static_cast<size_t>(sx0) * 4u;
-                const uint8_t* p11 = sRow1 + static_cast<size_t>(sx1) * 4u;
-                const int r = (p00[0] + p01[0] + p10[0] + p11[0] + 2) >> 2;
-                const int g = (p00[1] + p01[1] + p10[1] + p11[1] + 2) >> 2;
-                const int b = (p00[2] + p01[2] + p10[2] + p11[2] + 2) >> 2;
+                int r00, g00, b00, r01, g01, b01, r10, g10, b10, r11, g11, b11;
+                SampleSrcPixel(srcRgba, sw, sx0, sy0, r00, g00, b00);
+                SampleSrcPixel(srcRgba, sw, sx1, sy0, r01, g01, b01);
+                SampleSrcPixel(srcRgba, sw, sx0, sy1, r10, g10, b10);
+                SampleSrcPixel(srcRgba, sw, sx1, sy1, r11, g11, b11);
+                const int r = (r00 + r01 + r10 + r11 + 2) >> 2;
+                const int g = (g00 + g01 + g10 + g11 + 2) >> 2;
+                const int b = (b00 + b01 + b10 + b11 + 2) >> 2;
                 uvRow[x + 0] = RgbToU(r, g, b);
                 uvRow[x + 1] = RgbToV(r, g, b);
             }
         }
     } else if (IsEqualGUID(subtype, MEDIASUBTYPE_YUY2)) {
         for (int y = 0; y < dh; ++y) {
-            const uint8_t* sRow = srcRgba + static_cast<size_t>(mapY[y]) * static_cast<size_t>(sw) * 4u;
+            const int sy = mapY[y];
             uint8_t* dRow = dst + static_cast<size_t>(y) * static_cast<size_t>(stridePx) * 2u;
             for (int x = 0; x < dw; x += 2) {
-                const uint8_t* p0 = sRow + static_cast<size_t>(mapX[x]) * 4u;
-                const uint8_t* p1 = sRow + static_cast<size_t>(mapX[std::min(x + 1, dw - 1)]) * 4u;
-                const int rAvg = (p0[0] + p1[0] + 1) >> 1;
-                const int gAvg = (p0[1] + p1[1] + 1) >> 1;
-                const int bAvg = (p0[2] + p1[2] + 1) >> 1;
-                dRow[x * 2 + 0] = RgbToY(p0[0], p0[1], p0[2]);
+                int r0, g0, b0, r1, g1, b1;
+                SampleSrcPixel(srcRgba, sw, mapX[x], sy, r0, g0, b0);
+                SampleSrcPixel(srcRgba, sw, mapX[std::min(x + 1, dw - 1)], sy, r1, g1, b1);
+                const int rAvg = (r0 + r1 + 1) >> 1;
+                const int gAvg = (g0 + g1 + 1) >> 1;
+                const int bAvg = (b0 + b1 + 1) >> 1;
+                dRow[x * 2 + 0] = RgbToY(r0, g0, b0);
                 dRow[x * 2 + 1] = RgbToU(rAvg, gAvg, bAvg);
-                dRow[x * 2 + 2] = RgbToY(p1[0], p1[1], p1[2]);
+                dRow[x * 2 + 2] = RgbToY(r1, g1, b1);
                 dRow[x * 2 + 3] = RgbToV(rAvg, gAvg, bAvg);
             }
         }
     } else if (IsEqualGUID(subtype, MEDIASUBTYPE_RGB32)) {
         for (int y = 0; y < dh; ++y) {
             const int dy = bottomUp ? (dh - 1 - y) : y;
-            const uint8_t* sRow = srcRgba + static_cast<size_t>(mapY[y]) * static_cast<size_t>(sw) * 4u;
+            const int sy = mapY[y];
             uint8_t* dRow = dst + static_cast<size_t>(dy) * static_cast<size_t>(stridePx) * 4u;
             for (int x = 0; x < dw; ++x) {
-                const uint8_t* p = sRow + static_cast<size_t>(mapX[x]) * 4u;
-                dRow[x * 4 + 0] = p[2]; // B
-                dRow[x * 4 + 1] = p[1]; // G
-                dRow[x * 4 + 2] = p[0]; // R
-                dRow[x * 4 + 3] = 255;  // A
+                int r, g, b;
+                SampleSrcPixel(srcRgba, sw, mapX[x], sy, r, g, b);
+                dRow[x * 4 + 0] = static_cast<uint8_t>(b);
+                dRow[x * 4 + 1] = static_cast<uint8_t>(g);
+                dRow[x * 4 + 2] = static_cast<uint8_t>(r);
+                dRow[x * 4 + 3] = 255;
             }
         }
     } else if (IsEqualGUID(subtype, MEDIASUBTYPE_RGB24)) {
         const size_t dstStride = ((static_cast<size_t>(stridePx) * 3u + 3u) & ~3u);
         for (int y = 0; y < dh; ++y) {
             const int dy = bottomUp ? (dh - 1 - y) : y;
-            const uint8_t* sRow = srcRgba + static_cast<size_t>(mapY[y]) * static_cast<size_t>(sw) * 4u;
+            const int sy = mapY[y];
             uint8_t* dRow = dst + static_cast<size_t>(dy) * dstStride;
             for (int x = 0; x < dw; ++x) {
-                const uint8_t* p = sRow + static_cast<size_t>(mapX[x]) * 4u;
-                dRow[x * 3 + 0] = p[2]; // B
-                dRow[x * 3 + 1] = p[1]; // G
-                dRow[x * 3 + 2] = p[0]; // R
+                int r, g, b;
+                SampleSrcPixel(srcRgba, sw, mapX[x], sy, r, g, b);
+                dRow[x * 3 + 0] = static_cast<uint8_t>(b);
+                dRow[x * 3 + 1] = static_cast<uint8_t>(g);
+                dRow[x * 3 + 2] = static_cast<uint8_t>(r);
             }
         }
     }
@@ -663,7 +696,7 @@ public:
 
     STDMETHODIMP Clone(IEnumMediaTypes** ppEnum) override {
         if (!ppEnum) return E_POINTER;
-        *ppEnum = new MediaTypeEnum(m_index);
+        *ppEnum = new (std::nothrow) MediaTypeEnum(m_index);
         return *ppEnum ? S_OK : E_OUTOFMEMORY;
     }
 
@@ -731,7 +764,7 @@ public:
 
     STDMETHODIMP Clone(IEnumPins** ppEnum) override {
         if (!ppEnum) return E_POINTER;
-        *ppEnum = new PinEnum(m_pin, m_index);
+        *ppEnum = new (std::nothrow) PinEnum(m_pin, m_index);
         return *ppEnum ? S_OK : E_OUTOFMEMORY;
     }
 
@@ -793,14 +826,14 @@ public:
 
     // Streaming lifecycle invoked by Filter
     HRESULT StartStreaming();
-    HRESULT StopStreaming();
+    HRESULT StopStreaming(bool decommitAllocator = true);
 
 private:
     HRESULT NegotiateAllocator(IMemInputPin* pMemPin, uint32_t sampleSize);
     void StreamThreadMain();
 
     MinCaptureVCamFilter* m_filter;
-    std::mutex m_lock;
+    std::recursive_mutex m_lock;
 
     IPin* m_connectedPin = nullptr;
     IMemInputPin* m_memInputPin = nullptr;
@@ -828,18 +861,39 @@ class MinCaptureVCamFilter final
 public:
     MinCaptureVCamFilter() : m_ref(1), m_state(State_Stopped) {
         g_dllLockCount.fetch_add(1);
-        m_pin = new MinCaptureVCamPin(this);
+        m_pin = new (std::nothrow) MinCaptureVCamPin(this);
     }
 
     ~MinCaptureVCamFilter() {
-        Stop();
+        // Avoid calling virtual Stop() while m_ref == 0; stop pin worker directly
+        if (m_pin) {
+            m_pin->StopStreaming(true);
+            delete m_pin;
+            m_pin = nullptr;
+        }
         if (m_clock) {
             m_clock->Release();
             m_clock = nullptr;
         }
-        delete m_pin;
-        m_pin = nullptr;
         g_dllLockCount.fetch_sub(1);
+    }
+
+    bool GetStreamClockTime(REFERENCE_TIME& outStreamTime) {
+        IReferenceClock* clk = nullptr;
+        REFERENCE_TIME startT = 0;
+        {
+            std::lock_guard<std::mutex> guard(m_lock);
+            clk = m_clock;
+            startT = m_startTime;
+            if (clk) clk->AddRef();
+        }
+        if (!clk) return false;
+        REFERENCE_TIME now = 0;
+        HRESULT hr = clk->GetTime(&now);
+        clk->Release();
+        if (FAILED(hr)) return false;
+        outStreamTime = std::max<REFERENCE_TIME>(0, now - startT);
+        return true;
     }
 
     STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override {
@@ -890,7 +944,7 @@ public:
         }
         // Release filter lock BEFORE joining worker thread to prevent lock-inversion deadlock
         // if downstream Receive() queries filter state/clock.
-        if (pin) pin->StopStreaming();
+        if (pin) pin->StopStreaming(true);
         return S_OK;
     }
 
@@ -901,7 +955,8 @@ public:
             m_state = State_Paused;
             pin = m_pin;
         }
-        if (pin) pin->StopStreaming();
+        // Keep allocator committed while paused per DirectShow lifecycle rules
+        if (pin) pin->StopStreaming(false);
         return S_OK;
     }
 
@@ -944,7 +999,7 @@ public:
     // IBaseFilter
     STDMETHODIMP EnumPins(IEnumPins** ppEnum) override {
         if (!ppEnum) return E_POINTER;
-        *ppEnum = new PinEnum(m_pin, 0);
+        *ppEnum = new (std::nothrow) PinEnum(m_pin, 0);
         return *ppEnum ? S_OK : E_OUTOFMEMORY;
     }
 
@@ -1067,7 +1122,7 @@ STDMETHODIMP_(ULONG) MinCaptureVCamPin::Release() { return m_filter->Release(); 
 
 STDMETHODIMP MinCaptureVCamPin::Connect(IPin* pReceivePin, const AM_MEDIA_TYPE* pmt) {
     if (!pReceivePin) return E_POINTER;
-    std::lock_guard<std::mutex> guard(m_lock);
+    std::lock_guard<std::recursive_mutex> guard(m_lock);
     if (m_connectedPin) return VFW_E_ALREADY_CONNECTED;
 
     auto tryFormat = [&](const AM_MEDIA_TYPE* candidate) -> HRESULT {
@@ -1100,6 +1155,10 @@ STDMETHODIMP MinCaptureVCamPin::Connect(IPin* pReceivePin, const AM_MEDIA_TYPE* 
             FreeMediaTypeFields(m_currentMt);
             HRESULT copyHr = CopyMediaTypeFields(&m_currentMt, candidate);
             if (FAILED(copyHr)) {
+                if (m_allocator) {
+                    m_allocator->Release();
+                    m_allocator = nullptr;
+                }
                 memPin->Release();
                 pReceivePin->Disconnect();
                 return copyHr;
@@ -1197,7 +1256,7 @@ HRESULT MinCaptureVCamPin::NegotiateAllocator(IMemInputPin* pMemPin, uint32_t sa
 
 STDMETHODIMP MinCaptureVCamPin::Disconnect() {
     StopStreaming();
-    std::lock_guard<std::mutex> guard(m_lock);
+    std::lock_guard<std::recursive_mutex> guard(m_lock);
     if (m_allocator) {
         m_allocator->Decommit();
         m_allocator->Release();
@@ -1216,7 +1275,7 @@ STDMETHODIMP MinCaptureVCamPin::Disconnect() {
 
 STDMETHODIMP MinCaptureVCamPin::ConnectedTo(IPin** pPin) {
     if (!pPin) return E_POINTER;
-    std::lock_guard<std::mutex> guard(m_lock);
+    std::lock_guard<std::recursive_mutex> guard(m_lock);
     if (!m_connectedPin) {
         *pPin = nullptr;
         return VFW_E_NOT_CONNECTED;
@@ -1228,7 +1287,7 @@ STDMETHODIMP MinCaptureVCamPin::ConnectedTo(IPin** pPin) {
 
 STDMETHODIMP MinCaptureVCamPin::ConnectionMediaType(AM_MEDIA_TYPE* pmt) {
     if (!pmt) return E_POINTER;
-    std::lock_guard<std::mutex> guard(m_lock);
+    std::lock_guard<std::recursive_mutex> guard(m_lock);
     if (!m_connectedPin) return VFW_E_NOT_CONNECTED;
     return CopyMediaTypeFields(pmt, &m_currentMt);
 }
@@ -1268,13 +1327,13 @@ STDMETHODIMP MinCaptureVCamPin::QueryAccept(const AM_MEDIA_TYPE* pmt) {
 
 STDMETHODIMP MinCaptureVCamPin::EnumMediaTypes(IEnumMediaTypes** ppEnum) {
     if (!ppEnum) return E_POINTER;
-    *ppEnum = new MediaTypeEnum(0);
+    *ppEnum = new (std::nothrow) MediaTypeEnum(0);
     return *ppEnum ? S_OK : E_OUTOFMEMORY;
 }
 
 STDMETHODIMP MinCaptureVCamPin::SetFormat(AM_MEDIA_TYPE* pmt) {
     if (!pmt) return E_POINTER;
-    std::lock_guard<std::mutex> guard(m_lock);
+    std::lock_guard<std::recursive_mutex> guard(m_lock);
     if (m_streaming.load()) return VFW_E_NOT_STOPPED;
 
     GUID sub{};
@@ -1314,7 +1373,7 @@ STDMETHODIMP MinCaptureVCamPin::SetFormat(AM_MEDIA_TYPE* pmt) {
 
 STDMETHODIMP MinCaptureVCamPin::GetFormat(AM_MEDIA_TYPE** ppmt) {
     if (!ppmt) return E_POINTER;
-    std::lock_guard<std::mutex> guard(m_lock);
+    std::lock_guard<std::recursive_mutex> guard(m_lock);
     auto* mt = static_cast<AM_MEDIA_TYPE*>(CoTaskMemAlloc(sizeof(AM_MEDIA_TYPE)));
     if (!mt) return E_OUTOFMEMORY;
     std::memset(mt, 0, sizeof(AM_MEDIA_TYPE));
@@ -1393,7 +1452,7 @@ STDMETHODIMP MinCaptureVCamPin::QuerySupported(REFGUID guidPropSet, DWORD dwProp
 }
 
 HRESULT MinCaptureVCamPin::StartStreaming() {
-    std::lock_guard<std::mutex> guard(m_lock);
+    std::lock_guard<std::recursive_mutex> guard(m_lock);
     if (!m_connectedPin || !m_memInputPin || !m_allocator) return S_OK;
     if (m_streaming.load()) return S_OK;
 
@@ -1405,17 +1464,30 @@ HRESULT MinCaptureVCamPin::StartStreaming() {
     return S_OK;
 }
 
-HRESULT MinCaptureVCamPin::StopStreaming() {
+HRESULT MinCaptureVCamPin::StopStreaming(bool decommitAllocator) {
     m_streaming.store(false);
+    IPin* peer = nullptr;
+    IMemAllocator* alloc = nullptr;
     {
-        std::lock_guard<std::mutex> guard(m_lock);
-        if (m_allocator) {
-            m_allocator->Decommit();
-        }
+        std::lock_guard<std::recursive_mutex> guard(m_lock);
+        peer = m_connectedPin;
+        alloc = m_allocator;
+        if (peer) peer->AddRef();
+        if (alloc) alloc->AddRef();
+    }
+    // Flush downstream BEFORE joining worker thread so any blocked Receive() unblocks cleanly
+    if (peer) peer->BeginFlush();
+    if (decommitAllocator && alloc) {
+        alloc->Decommit();
     }
     if (m_worker.joinable()) {
         m_worker.join();
     }
+    if (peer) {
+        peer->EndFlush();
+        peer->Release();
+    }
+    if (alloc) alloc->Release();
     return S_OK;
 }
 
@@ -1431,7 +1503,7 @@ void MinCaptureVCamPin::StreamThreadMain() {
     bool bottomUp = false;
     REFERENCE_TIME avgTime = 10000000LL / 30;
     {
-        std::lock_guard<std::mutex> guard(m_lock);
+        std::lock_guard<std::recursive_mutex> guard(m_lock);
         allocator = m_allocator;
         memPin = m_memInputPin;
         if (allocator) allocator->AddRef();
@@ -1471,16 +1543,17 @@ void MinCaptureVCamPin::StreamThreadMain() {
             continue;
         }
 
-        // Honor downstream renderer dynamic format / GPU-aligned stride updates (e.g. EVR NV12 pitch)
+        // Honor downstream renderer dynamic format / GPU-aligned stride updates (e.g. EVR 1080p NV12 pitch=2048)
         AM_MEDIA_TYPE* pDynamicMt = nullptr;
         if (sample->GetMediaType(&pDynamicMt) == S_OK && pDynamicMt) {
             GUID newSub{};
-            int newW = 0, newH = 0;
+            int newW = 0, newH = 0, newStride = 0;
             bool newBu = false;
             REFERENCE_TIME newAvg = 0;
-            if (ExtractVideoParams(pDynamicMt, newSub, newW, newH, newBu, newAvg)) {
+            if (ExtractVideoParams(pDynamicMt, newSub, newW, newH, newBu, newAvg, &newStride, true)) {
                 subtype = newSub;
-                dstStridePixels = std::max(width, newW);
+                width = newW;
+                dstStridePixels = std::max(width, newStride);
                 height = newH;
                 bottomUp = newBu;
                 frameBytes = FrameSizeForFormatWithStride(subtype, dstStridePixels, height);
@@ -1509,7 +1582,6 @@ void MinCaptureVCamPin::StreamThreadMain() {
                 );
             } else {
                 activeAvgTime = avgTime;
-                // Cache the Obsidian Standby Slate once per resolution (avoids 15 Hz 2M-pixel pow/sqrt CPU burn)
                 if (standbyRgba.empty() || standbyW != width || standbyH != height) {
                     RenderObsidianStandbyRgba(standbyRgba, width, height, 0);
                     standbyW = width;
@@ -1521,11 +1593,17 @@ void MinCaptureVCamPin::StreamThreadMain() {
                 );
             }
 
+            // Use graph IReferenceClock when available so DirectShow renderers never drift or drop frames
             REFERENCE_TIME rtStart = currentStreamTime;
+            REFERENCE_TIME clockStreamTime = 0;
+            if (m_filter && m_filter->GetStreamClockTime(clockStreamTime)) {
+                rtStart = std::max(clockStreamTime, currentStreamTime);
+            }
             REFERENCE_TIME rtStop = rtStart + activeAvgTime;
             currentStreamTime = rtStop;
+            LONGLONG nextFrameIdx = frameIdx + 1;
             sample->SetTime(&rtStart, &rtStop);
-            sample->SetMediaTime(&frameIdx, &frameIdx);
+            sample->SetMediaTime(&frameIdx, &nextFrameIdx);
             sample->SetSyncPoint(TRUE);
             sample->SetPreroll(FALSE);
             sample->SetDiscontinuity(frameIdx == 0 ? TRUE : FALSE);
@@ -1595,7 +1673,7 @@ public:
         if (!ppv) return E_POINTER;
         *ppv = nullptr;
         if (pUnkOuter) return CLASS_E_NOAGGREGATION;
-        auto* filter = new MinCaptureVCamFilter();
+        auto* filter = new (std::nothrow) MinCaptureVCamFilter();
         if (!filter) return E_OUTOFMEMORY;
         HRESULT hr = filter->QueryInterface(riid, ppv);
         filter->Release();
@@ -1630,7 +1708,7 @@ STDAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, LPVOID* ppv) {
     if (!IsEqualCLSID(rclsid, CLSID_MinCaptureVirtualCam)) {
         return CLASS_E_CLASSNOTAVAILABLE;
     }
-    auto* factory = new MinCaptureVCamFactory();
+    auto* factory = new (std::nothrow) MinCaptureVCamFactory();
     if (!factory) return E_OUTOFMEMORY;
     HRESULT hr = factory->QueryInterface(riid, ppv);
     factory->Release();
@@ -1648,8 +1726,9 @@ static HRESULT SetRegString(HKEY root, const wchar_t* subKey, const wchar_t* val
 }
 
 STDAPI DllRegisterServer() {
-    wchar_t modulePath[MAX_PATH] = {};
-    if (!GetModuleFileNameW(g_hModule, modulePath, MAX_PATH)) {
+    wchar_t modulePath[4096] = {};
+    const DWORD pathLen = GetModuleFileNameW(g_hModule, modulePath, static_cast<DWORD>(sizeof(modulePath) / sizeof(modulePath[0])));
+    if (pathLen == 0 || pathLen >= static_cast<DWORD>(sizeof(modulePath) / sizeof(modulePath[0]))) {
         return HRESULT_FROM_WIN32(GetLastError());
     }
 
@@ -1732,6 +1811,9 @@ STDAPI DllUnregisterServer() {
 
     wchar_t clsidKey[256] = {};
     swprintf_s(clsidKey, L"SOFTWARE\\Classes\\CLSID\\%s", VCAM_CLSID_STR);
-    RegDeleteTreeW(HKEY_LOCAL_MACHINE, clsidKey);
+    LONG rc = RegDeleteTreeW(HKEY_LOCAL_MACHINE, clsidKey);
+    if (rc != ERROR_SUCCESS && rc != ERROR_FILE_NOT_FOUND) {
+        return HRESULT_FROM_WIN32(rc);
+    }
     return S_OK;
 }

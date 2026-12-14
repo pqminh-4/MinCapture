@@ -4,8 +4,18 @@ node_modules/
 
 # Build outputs
 dist/
+dist-native/
+target/
 src-tauri/target/
 src-tauri/gen/
+native-ui/**/bin/
+native-ui/**/obj/
+TestResults/
+.vs/
+*.pdb
+*.user
+*.suo
+*.nupkg
 
 # Local models & runtime data
 models/

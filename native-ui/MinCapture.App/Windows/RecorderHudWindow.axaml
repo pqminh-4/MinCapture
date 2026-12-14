@@ -1,0 +1,30 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrl="using:MinCapture.App.Controls"
+        x:Class="MinCapture.App.Windows.RecorderHudWindow"
+        Title="MinCapture Recorder HUD"
+        Width="540" Height="60"
+        SystemDecorations="None"
+        Topmost="True"
+        ShowInTaskbar="False"
+        CanResize="False"
+        Background="Transparent"
+        TransparencyLevelHint="AcrylicBlur, Transparent">
+  <Border CornerRadius="30" Background="#EB132238" BorderBrush="{DynamicResource SpecularRimStrong}" BorderThickness="1" Padding="14,8">
+    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+      <Ellipse x:Name="RecDot" Grid.Column="0" Width="10" Height="10" Fill="#EF4444" VerticalAlignment="Center" />
+      <TextBlock x:Name="TimerText" Grid.Column="1" Classes="mono" Text="00:00" FontSize="14" FontWeight="Bold"
+                 Foreground="White" VerticalAlignment="Center" Margin="2,0,4,0" />
+      <StackPanel Grid.Column="2" Spacing="3" VerticalAlignment="Center" Margin="4,0">
+        <ctrl:VuMeterBar x:Name="SysAudioBar" Height="6" ToolTip.Tip="System Audio" />
+        <ctrl:VuMeterBar x:Name="MicAudioBar" Height="6" ToolTip.Tip="Microphone" />
+      </StackPanel>
+      <Button x:Name="PauseBtn" Grid.Column="3" Content="⏸" Padding="8,4" Click="OnPauseClick" ToolTip.Tip="Tạm dừng / Tiếp tục" />
+      <Button x:Name="MicBtn" Grid.Column="4" Content="Mic" Padding="8,4" Click="OnMicMuteClick" ToolTip.Tip="Bật/Tắt Micro" />
+      <Button x:Name="SysBtn" Grid.Column="5" Content="Sys" Padding="8,4" Click="OnSysMuteClick" ToolTip.Tip="Bật/Tắt Âm thanh hệ thống" />
+      <Button x:Name="InputHudBtn" Grid.Column="6" Content="Keys" Padding="8,4" Click="OnToggleInputHudClick" ToolTip.Tip="Bật/Tắt hiển thị phím &amp; click chuột" />
+      <Button x:Name="WebcamBtn" Grid.Column="7" Content="Cam" Padding="8,4" Click="OnToggleWebcamClick" ToolTip.Tip="Bật/Tắt cửa sổ Webcam PiP" />
+      <Button x:Name="StopBtn" Grid.Column="8" Classes="fluent-danger" Content="■ Dừng" Padding="10,4" Click="OnStopClick" />
+    </Grid>
+  </Border>
+</Window>

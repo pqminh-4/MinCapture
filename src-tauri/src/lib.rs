@@ -1,11 +1,23 @@
-pub mod broadcast;
-pub mod capture;
+pub use mincapture_core::{broadcast, capture, events, ocr, recorder, storage};
 pub mod commands;
-pub mod ocr;
 pub mod platform;
-pub mod recorder;
 pub mod state;
-pub mod storage;
+
+use std::sync::Arc;
+
+struct TauriEventSink(AppHandle);
+
+impl events::CoreEventSink for TauriEventSink {
+    fn emit_json(&self, event: &str, payload_json: String) {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&payload_json) {
+            let _ = self.0.emit(event, val);
+        }
+    }
+}
+
+pub fn tauri_event_sink(app: &AppHandle) -> events::EventSink {
+    Arc::new(TauriEventSink(app.clone()))
+}
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;

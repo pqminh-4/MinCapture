@@ -90,7 +90,7 @@ pub fn broadcast_start_preview(
 ) -> BroadcastRuntimeStatus {
     state
         .broadcast
-        .start_preview(app, state.current_save_dir())
+        .start_preview(crate::tauri_event_sink(&app), state.current_save_dir())
 }
 
 #[tauri::command]
@@ -127,8 +127,8 @@ pub async fn broadcast_start_record(
 ) -> Result<BroadcastRuntimeStatus, String> {
     let broadcast = state.broadcast.clone();
     let save_dir = state.current_save_dir();
-    let app_clone = app.clone();
-    let res = tokio::task::spawn_blocking(move || broadcast.start_record(app_clone, save_dir))
+    let sink = crate::tauri_event_sink(&app);
+    let res = tokio::task::spawn_blocking(move || broadcast.start_record(sink, save_dir))
         .await
         .map_err(|e| e.to_string())?;
     crate::sync_tray_recording_indicator(&app);
@@ -194,8 +194,8 @@ pub async fn broadcast_start_replay(
 ) -> Result<BroadcastRuntimeStatus, String> {
     let broadcast = state.broadcast.clone();
     let save_dir = state.current_save_dir();
-    let app_clone = app.clone();
-    tokio::task::spawn_blocking(move || broadcast.start_replay(app_clone, save_dir))
+    let sink = crate::tauri_event_sink(&app);
+    tokio::task::spawn_blocking(move || broadcast.start_replay(sink, save_dir))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -245,8 +245,8 @@ pub async fn broadcast_start_stream(
 ) -> Result<BroadcastRuntimeStatus, String> {
     let broadcast = state.broadcast.clone();
     let save_dir = state.current_save_dir();
-    let app_clone = app.clone();
-    let res = tokio::task::spawn_blocking(move || broadcast.start_stream(app_clone, save_dir))
+    let sink = crate::tauri_event_sink(&app);
+    let res = tokio::task::spawn_blocking(move || broadcast.start_stream(sink, save_dir))
         .await
         .map_err(|e| e.to_string())?;
     crate::sync_tray_recording_indicator(&app);
@@ -306,8 +306,8 @@ pub async fn broadcast_start_virtual_cam(
     }
     let broadcast = state.broadcast.clone();
     let save_dir = state.current_save_dir();
-    let app_clone = app.clone();
-    let res = tokio::task::spawn_blocking(move || broadcast.start_virtual_cam(app_clone, save_dir))
+    let sink = crate::tauri_event_sink(&app);
+    let res = tokio::task::spawn_blocking(move || broadcast.start_virtual_cam(sink, save_dir))
         .await
         .map_err(|e| e.to_string())?;
     crate::sync_tray_recording_indicator(&app);

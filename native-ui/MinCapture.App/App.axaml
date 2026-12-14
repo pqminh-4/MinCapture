@@ -1,0 +1,10 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sty="using:FluentAvalonia.Styling"
+             x:Class="MinCapture.App.App"
+             RequestedThemeVariant="Dark">
+  <Application.Styles>
+    <sty:FluentAvaloniaTheme PreferSystemTheme="False" PreferUserAccentColor="False" />
+    <StyleInclude Source="avares://MinCapture/Styles/FluentMicaTheme.axaml" />
+  </Application.Styles>
+</Application>

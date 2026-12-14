@@ -10,7 +10,7 @@ use crate::platform::diagnostics::{
 };
 use crate::platform::vibrancy;
 use crate::platform::windows_info::get_virtual_desktop_bounds;
-use crate::recorder::export::export_trimmed_media;
+use crate::recorder::export::export_trimmed_media_with_id;
 use crate::recorder::pipeline::RecordingStatePayload;
 use crate::recorder::probe::{
     invalidate_probe_cache, probe_hardware as run_probe, HardwareProbe,
@@ -21,16 +21,16 @@ use crate::storage::db::CaptureRecord;
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RecorderHelpersState {
-    webcam_on: bool,
-    input_hud_on: bool,
+    webcam_visible: bool,
+    input_hud_visible: bool,
 }
 
 fn emit_helpers_state(app: &AppHandle, state: &AppState) {
-    let webcam_on = app
+    let webcam_visible = app
         .get_webview_window("webcam")
         .and_then(|w| w.is_visible().ok())
         .unwrap_or(false);
-    let input_hud_on = state
+    let input_hud_visible = state
         .input_hook
         .lock()
         .map(|h| h.is_active())
@@ -38,8 +38,8 @@ fn emit_helpers_state(app: &AppHandle, state: &AppState) {
     let _ = app.emit(
         "mincapture://recorder-helpers",
         RecorderHelpersState {
-            webcam_on,
-            input_hud_on,
+            webcam_visible,
+            input_hud_visible,
         },
     );
 }
@@ -109,7 +109,8 @@ pub async fn download_ffmpeg_component(
 ) -> Result<SystemComponentsReport, String> {
     let data_dir = state.data_dir.clone();
     let models_dir = state.models_dir.clone();
-    download_and_install_ffmpeg(&app, &data_dir).await?;
+    let sink = crate::tauri_event_sink(&app);
+    download_and_install_ffmpeg(&sink, &data_dir).await?;
     invalidate_probe_cache();
     tokio::task::spawn_blocking(move || collect_system_report(&data_dir, &models_dir))
         .await
@@ -169,12 +170,12 @@ pub async fn start_recording(
     }
 
     let rec_arc = state.recorder.clone();
-    let app_for_rec = app.clone();
+    let sink_for_rec = crate::tauri_event_sink(&app);
     let settings_for_rec = settings.clone();
     let start_res = tokio::task::spawn_blocking(move || {
         let mut rec = rec_arc.lock().map_err(|e| e.to_string())?;
         rec.start(
-            &app_for_rec,
+            &sink_for_rec,
             x,
             y,
             width,
@@ -218,7 +219,8 @@ pub async fn start_recording(
     let want_keys = settings.recorder.show_keystrokes;
     if want_clicks || want_keys {
         if let Ok(mut hook) = state.input_hook.lock() {
-            hook.set_enabled_with_filters(&app, true, want_clicks, want_keys);
+            let sink = crate::tauri_event_sink(&app);
+            hook.set_enabled_with_filters(&sink, true, want_clicks, want_keys);
         }
         if let Some(ihud) = app.get_webview_window("input-hud") {
             let _ = ihud.set_ignore_cursor_events(true);
@@ -237,10 +239,10 @@ pub async fn pause_recording(
     state: State<'_, AppState>,
 ) -> Result<RecordingStatePayload, String> {
     let rec_arc = state.recorder.clone();
-    let app_clone = app.clone();
+    let sink = crate::tauri_event_sink(&app);
     tokio::task::spawn_blocking(move || {
         let mut rec = rec_arc.lock().map_err(|e| e.to_string())?;
-        rec.pause(&app_clone)
+        rec.pause(&sink)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -252,10 +254,10 @@ pub async fn resume_recording(
     state: State<'_, AppState>,
 ) -> Result<RecordingStatePayload, String> {
     let rec_arc = state.recorder.clone();
-    let app_clone = app.clone();
+    let sink = crate::tauri_event_sink(&app);
     tokio::task::spawn_blocking(move || {
         let mut rec = rec_arc.lock().map_err(|e| e.to_string())?;
-        rec.resume(&app_clone)
+        rec.resume(&sink)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -279,10 +281,10 @@ pub async fn stop_recording(
     emit_helpers_state(&app, &state);
 
     let rec_arc = state.recorder.clone();
-    let app_clone = app.clone();
+    let sink = crate::tauri_event_sink(&app);
     let stop_res = tokio::task::spawn_blocking(move || {
         let mut rec = rec_arc.lock().map_err(|e| e.to_string())?;
-        rec.stop(&app_clone)
+        rec.stop(&sink)
     })
     .await
     .map_err(|e| format!("Stop recording task failed: {e}"))?;
@@ -315,7 +317,8 @@ pub fn set_recorder_mute(
     system_muted: Option<bool>,
 ) -> Result<RecordingStatePayload, String> {
     let mut rec = state.recorder.lock().map_err(|e| e.to_string())?;
-    rec.set_mute(&app, mic_muted, system_muted)
+    let sink = crate::tauri_event_sink(&app);
+    rec.set_mute(&sink, mic_muted, system_muted)
 }
 
 #[tauri::command]
@@ -349,7 +352,8 @@ pub fn toggle_input_hud(
     let next = enabled.unwrap_or(!hook.is_active());
     let clicks = settings.recorder.show_click_effects || next;
     let keys = settings.recorder.show_keystrokes || next;
-    let active = hook.set_enabled_with_filters(&app, next, clicks, keys);
+    let sink = crate::tauri_event_sink(&app);
+    let active = hook.set_enabled_with_filters(&sink, next, clicks, keys);
     if let Some(win) = app.get_webview_window("input-hud") {
         if active {
             let (vx, vy, vw, vh) = get_virtual_desktop_bounds();
@@ -372,6 +376,7 @@ pub fn cancel_video_export(state: State<'_, AppState>) -> bool {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn export_trimmed_video(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -399,12 +404,14 @@ pub async fn export_trimmed_video(
     let fps = gif_fps.unwrap_or(15);
     let width = gif_width.unwrap_or(720);
     let cancel = state.export_cancel.clone();
-    let app_clone = app.clone();
+    let sink = crate::tauri_event_sink(&app);
 
+    let cid_for_export = capture_id.clone();
     let record = tokio::task::spawn_blocking(move || {
-        export_trimmed_media(
-            &app_clone,
+        export_trimmed_media_with_id(
+            &sink,
             &cancel,
+            &cid_for_export,
             &input_path,
             source_w,
             source_h,
@@ -425,6 +432,7 @@ pub async fn export_trimmed_video(
         let db = state.db.lock().map_err(|e| e.to_string())?;
         db.insert_capture(&record).map_err(|e| e.to_string())?;
     }
+    let _ = app.emit("mincapture://library-updated", &record.id);
 
     Ok(record)
 }

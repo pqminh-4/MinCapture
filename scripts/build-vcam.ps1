@@ -9,12 +9,13 @@ New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
 
 $vswhere = "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe"
-$vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-if (-not $vsPath) {
-    $vsPath = & $vswhere -all -products * -property installationPath | Select-Object -First 1
+if (-not (Test-Path $vswhere)) {
+    throw "vswhere.exe not found at $vswhere. Please install Visual Studio 2022 C++ Build Tools."
 }
+
+$vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
 if (-not $vsPath) {
-    throw "Visual Studio C++ Build Tools not found."
+    throw "Visual Studio C++ x64 Build Tools not found."
 }
 
 $vcvars = Join-Path $vsPath "VC\Auxiliary\Build\vcvars64.bat"
@@ -29,8 +30,10 @@ $defFile = Join-Path $vcamDir "mincapture_vcam.def"
 $testCpp = Join-Path $vcamDir "test_vcam_com.cpp"
 
 $batPath = Join-Path $buildDir "compile.bat"
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $cmd = @"
 @echo off
+chcp 65001 >nul
 call "$vcvars" >nul
 if errorlevel 1 exit /b %errorlevel%
 cl.exe /nologo /std:c++20 /O2 /MT /EHsc /W3 /LD "$srcCpp" /Fo"$buildDir\mincapture_vcam.obj" /Fe"$dllOut" /link /DEF:"$defFile" /IMPLIB:"$buildDir\mincapture_vcam.lib" strmiids.lib ole32.lib oleaut32.lib advapi32.lib winmm.lib
@@ -38,7 +41,7 @@ if errorlevel 1 exit /b %errorlevel%
 cl.exe /nologo /std:c++20 /O2 /MT /EHsc /W3 "$testCpp" /Fo"$buildDir\test_vcam_com.obj" /Fe"$testOut" /link strmiids.lib ole32.lib
 if errorlevel 1 exit /b %errorlevel%
 "@
-[System.IO.File]::WriteAllText($batPath, $cmd, [System.Text.Encoding]::ASCII)
+[System.IO.File]::WriteAllText($batPath, $cmd, $utf8NoBom)
 
 cmd.exe /c "`"$batPath`""
 if ($LASTEXITCODE -ne 0) {

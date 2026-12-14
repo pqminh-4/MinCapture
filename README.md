@@ -1,85 +1,71 @@
 <p align="center">
-  <img src="assets/brand/mincapture-icon-master.png" alt="MinCapture Obsidian Liquid Glass Logo" width="128" height="128" />
+  <img src="assets/brand/mincapture-icon-master.png" alt="MinCapture Aurora Liquid Glass Logo" width="128" height="128" />
 </p>
 
-# MinCapture — Obsidian Frosted-Glass Capture, Screen Recorder & Local OCR Studio
+# MinCapture — Windows 11 Native Capture, Local OCR & DX12 Broadcast Studio
 
-**MinCapture** là ứng dụng chụp ảnh màn hình, chú thích vector, quay màn hình 60 FPS tăng tốc GPU và nhận diện chữ cục bộ (100% Offline OCR) được xây dựng chuyên sâu cho **Windows 11** bằng **Tauri v2 (Rust + React 19 + TypeScript + Tailwind CSS v4)**.
+**MinCapture** là ứng dụng chụp ảnh màn hình, chú thích vector Skia, quay màn hình 60 FPS tăng tốc GPU, phòng thu phát sóng chuẩn OBS + Virtual Camera 64-bit và nhận diện chữ cục bộ (100% Offline OCR) được xây dựng chuyên sâu cho **Windows 11** trên kiến trúc **Cargo Workspace Rust Core (`mincapture-core` + `mincapture-ffi`) + Avalonia 11 / .NET 10 Native UI** (không cần WebView2, truyền khung hình RGBA8 trực tiếp Zero-JPEG ở 60 FPS).
+
+## Kiến trúc Workspace
+
+- `crates/mincapture-core`: Thư viện lõi Rust (WGC/DXGI Capture, `wgpu` DX12 GPU Compositor, WASAPI Audio Mixer + RNNoise/Gate/Compressor/Limiter, PP-OCRv5 ONNX + WinRT Fallback, SQLite FTS5, FFmpeg pipeline/trimmer, DirectShow Shared-Memory Virtual Cam, Native Ed25519 Auto-Updater).
+- `crates/mincapture-ffi`: Lớp C-ABI (`mincapture_ffi.dll`) có `catch_unwind` bảo vệ ranh giới FFI, hỗ trợ JSON-RPC và copy bộ nhớ RGBA8 trực tiếp sang Avalonia.
+- `native-ui/MinCapture.App`: Giao diện Windows 11 Native Fluent / Aurora Liquid Glass bằng **Avalonia 11 + .NET 10** (`MinCapture.exe`), đi kèm bộ kiểm thử xUnit `native-ui/MinCapture.App.Tests`.
+- `vcam-filter`: Bộ lọc nguồn DirectShow 64-bit C++ (`mincapture-vcam64.dll`) kèm harness kiểm thử COM `test_vcam_com.exe`.
+- `src-tauri` & `src`: Phiên bản Tauri v2 + React 19 (vẫn được giữ tương thích trong Cargo Workspace).
 
 ## Tính năng nổi bật
 
-- **Giao diện kính mờ Obsidian (Windows 11 Native DWM Acrylic)**: Hiệu ứng xuyên thấu thật từ Windows DWM, bo góc chuẩn Windows 11, 3 bộ màu nhấn sang trọng (*Liquid Cyan*, *Obsidian Violet*, *Titanium Gold*), font cục bộ 100% offline (*Plus Jakarta Sans* + *JetBrains Mono*) với CSP nghiêm ngặt và hỗ trợ song ngữ **Tiếng Việt / English**.
+- **Giao diện Windows 11 Native Aurora Liquid Glass (DWM Acrylic)**: Xuyên thấu mượt từ Windows DWM, không WebView2, khởi động tức thì, hỗ trợ song ngữ **Tiếng Việt / English**, **Command Palette (`Ctrl+K`)** và khay hệ thống đầy đủ.
 - **Chụp ảnh màn hình thông minh**:
-  - Chụp vùng chọn tự do trên đa màn hình hỗn hợp DPI với **Kính lúp 8x** và tự động bắt viền cửa sổ chính xác (`DWMWA_EXTENDED_FRAME_BOUNDS`).
-  - Chụp toàn màn hình tức thì, chụp hẹn giờ (3s / 5s / 10s), **Chụp cuộn trang dài** tự động ghép ảnh không đường nối.
-  - **Lấy mã màu Eyedropper** (HEX / RGB / HSL / OKLCH) và **Quét mã QR / Barcode offline** (`rxing`).
-  - **Ghim ảnh nổi lên màn hình (Pin-to-Screen)** hỗ trợ phóng to 25%–400%, chỉnh độ mờ (`Ctrl + Scroll`) và quét OCR trực tiếp trên ảnh đang ghim.
-- **Obsidian Annotation Studio & Beautify**:
-  - Bộ công cụ chú thích vector không vỡ hình (Mũi tên, Khung, Elip, Đường thẳng, Bút vẽ mượt, Bút dạ quang, Văn bản đa dòng inline, Đánh số bước `1-2-3`, Cắt ảnh xem trước trực tiếp, kéo góc/đầu mũi tên co giãn, Zoom/Pan và Undo/Redo 60 bước).
-  - Công cụ bảo mật dữ liệu nhạy cảm: **Làm mờ (Gaussian Blur)**, **Khảm (Pixelate)**, **Che đặc (Redact)** đốt cứng vào pixel khi xuất.
-  - **Beautify Mockup**: 6 phối màu nền kính mờ sang trọng, tùy chỉnh lề, bo góc, bóng đổ, khung cửa sổ và tỷ lệ khung hình.
-- **OCR Cục bộ 100% Offline & Tìm kiếm FTS5**:
-  - Suy luận trực tiếp trong Rust bằng **ONNX Runtime (`ort`)** với bộ model **PP-OCRv5** (~12.9 MB tải 1 lần, xác thực SHA-256 hoặc import `.onnx` thủ công) kèm chế độ dự phòng **Windows OCR gốc**.
-  - **Snip-to-OCR** (`Ctrl+Shift+O`) với hiệu ứng tia laser quét, tự động sao chép Clipboard, giữ nguyên thụt đầu dòng cho ảnh chụp code, và lập chỉ mục **SQLite FTS5** cho phép tìm kiếm ảnh chụp theo chữ nằm bên trong ảnh.
-- **MinCapture Broadcast Studio (chuẩn OBS Studio)**:
-  - **Cảnh & Nguồn đa lớp tăng tốc GPU (`wgpu` DX12 + `windows-capture` WGC + `nokhwa` Media Foundation)**: Hỗ trợ 7 loại nguồn (Màn hình, Cửa sổ cụ thể theo HWND, Webcam, Hình ảnh/Logo, Văn bản động `{TIME}`/`{REC_TIMER}`, Nền Gradient Obsidian, Media MP4/WebM/GIF), kéo thả/co giãn/cắt viền + đường gióng từ tính trực tiếp trên Canvas.
-  - **Chế độ Studio (Preview / Program + Thanh kéo T-Bar)** & **Hiệu ứng chuyển cảnh GPU** (*Cut*, *Fade*, *Slide Trái/Phải*, *Obsidian Wipe*, *Zoom*).
-  - **Bộ lọc hình ảnh thời gian thực (WGSL)**: *Chroma Key* (tách phông xanh YCbCr + khử ám viền), *Chỉnh màu*, và *Bo góc SDF + Viền phát sáng Obsidian*.
-  - **Bàn trộn âm thanh đa kênh (WASAPI + Rust DSP)**: Đồng hồ Peak/RMS Stereo 3 màu (Xanh/Vàng/Đỏ), lọc ồn AI cục bộ **RNNoise (`nnnoiseless`)**, *Noise Gate*, *Compressor*, *Sync Offset (ms)*, *Limiter*, và **Ma trận đa Track (Track 1–4)** tách riêng âm thanh Game / Micro khi hậu kỳ.
-  - **Đầu ra nâng cao & Tách cửa sổ đa màn hình**: Mã hóa NVENC H.264/HEVC/AV1 hoặc x264 (CBR/VBR/CQP), ghi `.mkv` chống mất dữ liệu kèm tự động Remux sang `.mp4`, **Replay Buffer (30–120 giây)** lưu highlight tức thì (`Ctrl+Shift+B`), phát trực tiếp **RTMP Livestream** (YouTube / Twitch / Facebook / Kick / Custom), và nút **Tách cửa sổ Broadcast Studio** đặt sang màn hình phụ.
-- **Quay màn hình nhanh 60 FPS GPU & Tiện ích hậu kỳ**:
-  - Quay nhanh vùng chọn/toàn màn hình (`Ctrl+Shift+R`) với thanh điều khiển nổi **ẩn hoàn toàn khỏi video** (`WDA_EXCLUDEFROMCAPTURE`), hỗ trợ **Pause/Resume** an toàn theo phân đoạn `.mkv`, **Webcam nổi** (Tròn / Squircle / Bo góc), **Click & Keystroke HUD**, và trình **Cắt video / Xuất GIF 2-Pass / Animated WebP**.
+  - Chụp vùng chọn tự do đa màn hình hỗn hợp DPI với **Kính lúp 8x** (zero-allocation), tự động bắt viền cửa sổ (`DWMWA_EXTENDED_FRAME_BOUNDS`), và **8 tay nắm kéo chỉnh lại vùng chọn** sau khi thả chuột.
+  - Chụp toàn màn hình (kèm hộp thoại **chọn màn hình đa màn**), hẹn giờ (`0s / 3s / 5s / 10s`), **Chụp cuộn trang dài** tự động ghép ảnh không đường nối.
+  - **Lấy mã màu Eyedropper** bấm `C` đổi nhanh `HEX / RGB / HSL / OKLCH` và **Quét mã QR / Barcode offline** (`rxing`).
+  - **Ghim ảnh nổi lên màn hình (Pin-to-Screen)** giữ đúng tỉ lệ khi cuộn zoom, chỉnh độ mờ (`Ctrl + Scroll`) và quét **Local OCR** trực tiếp trên ảnh đang ghim.
+- **Skia Annotation Studio & Beautify**:
+  - Chú thích vector sắc nét: Chọn/Di chuyển/Co giãn/Xóa (`Select`), Mũi tên, Khung, Elip, Đường thẳng, Bút vẽ, Highlight, Đánh số bước `1-2-3`, nhập chữ **đa dòng trực tiếp trên ảnh (Inline Text)**, Cắt ảnh không phá hủy hoàn tác được (`Non-destructive Crop`), Zoom (`Ctrl+Scroll`), Pan (chuột giữa) và Undo/Redo.
+  - Bảo mật dữ liệu nhạy cảm đốt cứng vào pixel ảnh thật: **Gaussian Blur** (`SKImageFilter.CreateBlur`), **Pixelate Mosaic**, và **Che đặc (Redact)**.
+  - **Beautify Mockup**: 6 phối màu nền gradient, khung cửa sổ **macOS / Windows 11**, tỉ lệ khung hình (`Auto / 16:9 / 4:3 / 1:1`), bóng đổ mềm đa lớp và xuất **RGBA8 trực tiếp sang Rust** không qua trung gian PNG/Base64.
+- **OCR Cục bộ 100% Offline & Tìm kiếm SQLite FTS5**:
+  - Suy luận trực tiếp bằng **ONNX Runtime (`ort`)** với **PP-OCRv5** (xác thực `manifest.json` + SHA-256, hoặc nhập `.onnx` cục bộ) kèm dự phòng **Windows WinRT OCR**.
+  - Lập chỉ mục **SQLite FTS5** tìm kiếm ảnh chụp theo chữ bên trong ảnh (hỗ trợ tiếng Việt không dấu).
+- **MinCapture Broadcast Studio & Virtual Camera (chuẩn OBS Studio)**:
+  - **7 loại nguồn DX12 GPU**: Màn hình (WGC), Cửa sổ (HWND), Webcam, Hình ảnh/Logo, Văn bản động, Nền Gradient, và Video/GIF Media lặp.
+  - **Studio Mode (Preview / Program + T-Bar)**, chuyển cảnh GPU (*Cut*, *Fade*, *Obsidian Wipe*, *Slide Left/Right*, *Zoom*), **Bộ lọc WGSL** (*Chroma Key*, *Color Correction*, *Opacity*, *Corner Radius*, *Border*, *Rotation*, *Flip*).
+  - **Bàn trộn âm thanh WASAPI + DSP**: Stereo Peak/RMS VU meters, **RNNoise AI**, *Noise Gate*, *Compressor*, *Limiter*, *Sync Offset (ms)*, Mono downmix, và **Ma trận 4-Track (Track 1–4)**.
+  - **Virtual Camera DirectShow 64-bit (`mincapture-vcam64.dll`)** tương thích Zoom / Chrome / Teams / OBS, **Replay Buffer**, **RTMP/RTMPS Livestream** (che ẩn Stream Key), ghi `.mkv` an toàn + tự động Remux `.mp4`, và **Tách cửa sổ đa màn hình**.
+- **Quay màn hình nhanh 60 FPS & Video Trimmer**:
+  - Thanh HUD ẩn khỏi video (`WDA_EXCLUDEFROMCAPTURE`), Pause/Resume theo phân đoạn `.mkv`, **Webcam PiP** (Tròn / Squircle / Bo góc), **Input HUD** (sóng click chuột + lịch sử phím toàn màn hình), và **Video Trimmer** cắt đoạn xuất **MP4 / GIF 2-Pass / Animated WebP**.
 
 ## Khởi chạy & Đóng gói
 
 ```powershell
-# Cài đặt phụ thuộc frontend
-pnpm install
+# 1. Biên dịch Virtual Camera DirectShow 64-bit & chạy COM test
+pnpm run build:vcam
 
-# Chạy chế độ phát triển (Tauri v2 + Vite HMR)
-pnpm tauri dev
+# 2. Biên dịch Rust FFI (mincapture_ffi.dll) & chạy toàn bộ unit test Rust
+cargo test --workspace --lib
+cargo build -p mincapture-ffi --release
 
-# Chạy toàn bộ kiểm thử tự động
-pnpm test
-pnpm build
-cd src-tauri; cargo test
+# 3. Chạy kiểm thử & build Avalonia Native UI (.NET 10)
+dotnet test ./native-ui/MinCapture.App.Tests/MinCapture.App.Tests.csproj -c Release
+dotnet run --project ./native-ui/MinCapture.App/MinCapture.App.csproj
 
-# Đóng gói bộ cài đặt Windows (.exe NSIS / .msi)
-pnpm tauri build
+# 4. Đóng gói bản phát hành Native hoàn chỉnh + bộ cài NSIS (perMachine Admin)
+powershell -ExecutionPolicy Bypass -File ./scripts/build-native-release.ps1
 ```
 
-## Phím tắt mặc định (có thể tùy chỉnh trong Cài đặt)
+## Tự động cập nhật (Native Ed25519 Auto-Updater) & Phát hành
 
-| Phím tắt | Chức năng |
-| :--- | :--- |
-| `Ctrl+Shift+A` | Chụp vùng chọn / Cửa sổ thông minh |
-| `Ctrl+Shift+F` | Chụp toàn màn hình chính |
-| `Ctrl+Shift+O` | Quét chữ OCR cục bộ (Snip-to-OCR) |
-| `Ctrl+Shift+S` | Chụp cuộn trang dài |
-| `Ctrl+Shift+C` | Lấy mã màu Eyedropper |
-| `Ctrl+Shift+R` | Quay nhanh màn hình 60 FPS |
-| `Ctrl+Shift+B` | Lưu tức thì Replay Buffer (Broadcast Studio) |
-| `Ctrl+Alt+1 / 2 / 3` | Chuyển nhanh Cảnh 1 / 2 / 3 (tùy chỉnh trong Broadcast Studio) |
-| `Ctrl+Shift+P` | Ghim ảnh gần nhất lên màn hình |
-
-## Tự động cập nhật & Quy trình Phát hành (Auto-Updater & Releases)
-
-MinCapture tích hợp `tauri-plugin-updater` ký số **Ed25519 (Minisign)** qua GitHub Releases:
-
-- Ứng dụng tự kiểm tra bản mới (sau khi khởi động 8 giây ở bản Release, có thể bật/tắt trong **Cài đặt → Hệ thống & Thành phần** hoặc kiểm tra thủ công qua System Tray).
-- Mọi bản cập nhật đều được xác thực chữ ký mật mã Ed25519 trong Rust backend (giữ nguyên CSP 100% offline), tự động chặn cài đặt nếu đang quay màn hình/livestream và giải phóng sạch tiến trình nền (`shutdown_all`) trước khi chạy bộ cài NSIS `passive` (kèm đăng ký lại `mincapture-vcam64.dll`).
-
-### Phát hành phiên bản mới (1 lệnh)
+MinCapture tích hợp bộ cập nhật native ngay trong `mincapture-core` đọc manifest `latest-native.json` từ GitHub Releases và xác thực chữ ký **Ed25519 (Minisign)** trước khi khởi chạy bộ cài NSIS (`perMachine`, tự động dừng tiến trình cũ và đăng ký lại `mincapture-vcam64.dll`).
 
 ```powershell
-# 1. Đồng bộ số phiên bản ở package.json, tauri.conf.json và Cargo.toml
+# 1. Đồng bộ số phiên bản trên tất cả 7 tệp cấu hình (Cargo, csproj, NSI, Tauri, package.json)
 powershell -ExecutionPolicy Bypass -File ./scripts/bump-version.ps1 0.2.0
 
 # 2. Commit & đẩy tag để kích hoạt GitHub Actions (.github/workflows/release.yml)
-git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock
+git add .
 git commit -m "chore(release): bump version to v0.2.0"
 git tag v0.2.0
 git push origin main --tags
 ```
-
-> Lưu ý: Giữ bản sao lưu an toàn của khóa bí mật ký cập nhật tại `%USERPROFILE%\.tauri\mincapture.key` (không commit vào Git). Khóa bí mật này đã được cấu hình sẵn trong GitHub Actions Secret `TAURI_SIGNING_PRIVATE_KEY`.
