@@ -18,7 +18,7 @@ TestResults/
 *.nupkg
 
 # Local models & runtime data
-models/
+/models/
 *.onnx
 
 # Editor / OS
