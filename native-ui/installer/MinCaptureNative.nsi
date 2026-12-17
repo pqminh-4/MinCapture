@@ -1,4 +1,4 @@
-; MinCapture Native (Windows 11 Fluent Mica — Zero WebView2) Per-Machine NSIS Installer
+; MinCapture Pure Rust Native Iced 0.14 (MinDesign v2 Laser Cyan-Indigo — Zero WebView2, Zero .NET) Per-Machine NSIS Installer
 Unicode True
 !include "MUI2.nsh"
 !include "x64.nsh"
@@ -7,7 +7,7 @@ Unicode True
 
 !define APP_NAME "MinCapture"
 !ifndef APP_VERSION
-  !define APP_VERSION "0.2.0"
+  !define APP_VERSION "0.3.0"
 !endif
 !define APP_PUBLISHER "MinCapture Studio"
 !define APP_EXE "MinCapture.exe"
@@ -55,7 +55,7 @@ Function un.onInit
     SetShellVarContext all
 FunctionEnd
 
-Section "MinCapture Core & Native UI" SecMain
+Section "MinCapture Pure Rust Native (Iced 0.14)" SecMain
     SectionIn RO
 
     ; Gracefully stop any running MinCapture instance before replacing binaries
@@ -67,6 +67,20 @@ Section "MinCapture Core & Native UI" SecMain
     IfFileExists "$INSTDIR\resources\mincapture-vcam64.dll" 0 _pre_upgrade_skip
         !insertmacro NSIS_HOOK_PREUNINSTALL
     _pre_upgrade_skip:
+
+    ; Clean up legacy Avalonia/.NET & FFI artifacts on upgrade to Pure Rust Iced
+    Delete "$INSTDIR\mincapture_ffi.dll"
+    Delete "$INSTDIR\MinCapture.App.*"
+    Delete "$INSTDIR\Avalonia*.dll"
+    Delete "$INSTDIR\SkiaSharp*.dll"
+    Delete "$INSTDIR\libSkiaSharp.dll"
+    Delete "$INSTDIR\libHarfBuzzSharp.dll"
+    Delete "$INSTDIR\coreclr.dll"
+    Delete "$INSTDIR\clrjit.dll"
+    Delete "$INSTDIR\hostfxr.dll"
+    Delete "$INSTDIR\hostpolicy.dll"
+    Delete "$INSTDIR\System.*.dll"
+    Delete "$INSTDIR\Microsoft.*.dll"
 
     SetOutPath "$INSTDIR"
     File /r "..\..\dist-native\publish\*.*"

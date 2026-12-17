@@ -13,7 +13,7 @@
     <NoWarn>$(NoWarn);AVLN3001</NoWarn>
     <AssemblyName>MinCapture</AssemblyName>
     <Product>MinCapture</Product>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Company>MinCapture Studio</Company>
     <Description>MinCapture — Windows 11 Native Fluent Mica Screenshot, Local OCR &amp; DX12 Broadcast Studio</Description>
   </PropertyGroup>

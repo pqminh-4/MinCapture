@@ -1,4 +1,4 @@
-name: Publish Release (Windows Native)
+name: Publish Release (Windows Pure Rust Native Iced)
 
 on:
   push:
@@ -30,35 +30,19 @@ jobs:
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Setup .NET 10 SDK
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "10.0.x"
-
       - name: Rust build cache
         uses: swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
 
-      - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
-
       - name: Build C++ Virtual Camera DLL and run COM tests
         shell: pwsh
-        run: pnpm run build:vcam
+        run: powershell -ExecutionPolicy Bypass -File ./scripts/build-vcam.ps1
 
-      - name: Run full workspace quality gate (Rust workspace, .NET tests, TS/Vitest)
+      - name: Run Rust Core & Native Iced quality gate
         shell: pwsh
         run: |
-          cargo test --workspace --lib
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (Test-Path "./native-ui/MinCapture.App.Tests/MinCapture.App.Tests.csproj") {
-            dotnet test ./native-ui/MinCapture.App.Tests/MinCapture.App.Tests.csproj -c Release
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          pnpm test
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          pnpm build
+          cargo test -p mincapture-core -p mincapture-iced
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Ensure NSIS is available
@@ -68,7 +52,7 @@ jobs:
             choco install nsis -y
           }
 
-      - name: Build Windows 11 Native Release & NSIS Installer
+      - name: Build Pure Rust Native Iced Release & NSIS Installer
         shell: pwsh
         run: |
           powershell -ExecutionPolicy Bypass -File ./scripts/build-native-release.ps1 -SkipTests
@@ -86,6 +70,8 @@ jobs:
           if (-not (Test-Path $setup)) { throw "Missing native setup: $setup" }
 
           if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+            pnpm install --frozen-lockfile
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             pnpm tauri signer sign --app-version $ver $setup
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $sigPath = "$setup.sig"
@@ -95,7 +81,7 @@ jobs:
             $downloadUrl = "https://github.com/${{ github.repository }}/releases/download/v${ver}/MinCapture_Native_${ver}_x64-setup.exe"
             $manifest = @{
               version = $ver
-              notes = "MinCapture Native v${ver} — Windows 11 Avalonia Native UI, DX12 Broadcast Studio, DirectShow Virtual Camera & Ed25519 Auto-Updater"
+              notes = "MinCapture Pure Rust Native Iced v${ver} — Laser Cyan-Indigo Multi-Window Overlay, 8x Loupe, PinWindow, DX12 Broadcast Studio & Ed25519 Auto-Updater"
               pub_date = $pubDate
               platforms = @{
                 "windows-x86_64" = @{
@@ -116,18 +102,16 @@ jobs:
         with:
           name: "MinCapture ${{ github.ref_name }}"
           body: |
-            ## MinCapture ${{ github.ref_name }} — Windows 11 Native Release
+            ## MinCapture ${{ github.ref_name }} — Pure Rust Native Iced 0.14 Release (Laser Cyan-Indigo)
 
             ### Điểm nổi bật
-            - **Giao diện Windows 11 Native (Avalonia 11 / .NET 10, không WebView2)**: Khởi động tức thì, nền kính lỏng DWM Acrylic, hỗ trợ song ngữ Tiếng Việt / English và Command Palette (`Ctrl+K`).
-            - **Skia Annotation Studio & Beautify**: Làm mờ Gaussian Blur thật, Pixelate Mosaic, Che đen Redact, chọn/di chuyển/co giãn/xóa nét vẽ, nhập chữ đa dòng inline, cắt ảnh không phá hủy hoàn tác được, Zoom/Pan, 6 nền Beautify + khung cửa sổ macOS/Win11 và xuất RGBA8 trực tiếp sang Rust.
-            - **Broadcast Studio DX12 Zero-JPEG 60 FPS & Virtual Camera 64-bit**: Đầy đủ 7 loại nguồn, Source Filters (Chroma Key, chỉnh màu, viền, bo góc, xoay), Audio DSP (RNNoise AI, Gate, Compressor, Limiter, 4-Track Matrix), Output/RTMP Settings (ẩn Stream Key) và bộ lọc DirectShow 64-bit (`mincapture-vcam64.dll`) tương thích Zoom/Chrome/OBS.
-            - **Quay màn hình nhanh 60 FPS & Video Trimmer**: Khắc phục hoàn toàn lỗi WASAPI audio, thêm Webcam PiP, Input HUD sóng click chuột toàn màn hình, và trình cắt video xuất MP4 / GIF 2-Pass / Animated WebP.
-            - **Local Offline OCR & Tìm kiếm SQLite FTS5**: Sửa lỗi `ort::Environment` & WinRT clamp, xác thực `manifest.json` + SHA-256, quét OCR trực tiếp trên PinWindow.
-            - **Bảo mật & Tự động cập nhật**: Ghim FFmpeg 7.1.1 kèm SHA-256 + giải nén `zip` thuần Rust; tích hợp **Native Auto-Updater Ed25519 (Minisign)** ngay trong `mincapture-core`; bộ cài NSIS `perMachine` (Admin UAC) tự động đăng ký Virtual Camera và đóng gói sẵn `DirectML.dll` + MSVC CRT.
-
-            ### Hướng dẫn cài đặt
-            - Tải `MinCapture_Native_*_x64-setup.exe` và chạy để cài đặt toàn máy (tự động đăng ký **MinCapture Virtual Camera** 64-bit).
+            - **100% Pure Rust Native Iced 0.14 (`crates/mincapture-iced` + `minstudio-ui` v2)**: Thay thế hoàn toàn Avalonia/.NET & Tauri WebView2 — kết nối trực tiếp không FFI vào `mincapture-core`, 3 chế độ giao diện (`Obsidian Aurora` / `Luminous Pearl` / `Optical Lite`), song ngữ VI/EN và Command Palette (`Ctrl+K`).
+            - **Kiến trúc đa cửa sổ (`iced::daemon`)**:
+              - **Overlay toàn màn hình trong suốt**: Kéo chọn vùng đa màn hình, tự bắt khung cửa sổ (`enumerate_visible_windows`), kính lúp 8x bám chuột thời gian thực (`HEX/RGB/HSL/OKLCH`), và thanh vẽ chú thích vector ngay trên Overlay (Mũi tên, Khung, Làm mờ, Chữ, Số thứ tự).
+              - **Cửa sổ Ghim ảnh nổi (`PinWindow`)** luôn ở trên cùng (kéo thả, cuộn zoom giữ tỉ lệ, `Ctrl+Cuộn` chỉnh độ mờ Win32, quét OCR 1-click).
+              - **Chụp cuộn dài (`capture_scrolling_region`)**, **Phím tắt toàn cục Win32 (`RegisterHotKey`)**, **Input HUD (`InputHookController`)**, **Recorder HUD** (`WDA_EXCLUDEFROMCAPTURE`) và **System Tray** đầy đủ.
+            - **Broadcast Studio DX12 Zero-JPEG 60 FPS (`latest_raw_frame`)**: Khung xem trước trực tiếp (Program + Studio Mode Preview + T-Bar), quản lý Cảnh & 7 loại Nguồn + Bộ lọc GPU (Chroma Key, Color Correction), bàn trộn WASAPI 4-Track + Audio DSP (RNNoise AI, Gate, Compressor, Limiter), RTMP Livestream & Virtual Camera 64-bit.
+            - **Tải tự động PP-OCRv5 & FFmpeg 7.1.1 (SHA-256)**, tìm kiếm **SQLite FTS5** tiếng Việt không dấu, trình cắt video MP4/GIF/WebP và **Native Ed25519 Auto-Updater**.
           files: |
             dist-native/MinCapture_Native_*_x64-setup.exe
             dist-native/MinCapture_Native_*_x64-setup.exe.sig

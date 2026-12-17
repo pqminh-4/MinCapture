@@ -1,7 +1,7 @@
 {
   "name": "mincapture",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "build:vcam": "powershell -ExecutionPolicy Bypass -File ./scripts/build-vcam.ps1",
-    "dev:native": "dotnet run --project ./native-ui/MinCapture.App/MinCapture.App.csproj",
+    "dev:native": "cargo run -p mincapture-iced",
+    "test:native": "cargo test -p mincapture-core -p mincapture-iced",
     "build:native": "powershell -ExecutionPolicy Bypass -File ./scripts/build-native-release.ps1",
     "tauri": "tauri"
   },

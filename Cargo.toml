@@ -3,11 +3,12 @@ resolver = "2"
 members = [
     "crates/mincapture-core",
     "crates/mincapture-ffi",
+    "crates/mincapture-iced",
     "src-tauri",
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 authors = ["MinCapture"]
 edition = "2021"
 

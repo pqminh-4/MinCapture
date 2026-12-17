@@ -4,15 +4,14 @@
 
 # MinCapture — Windows 11 Native Capture, Local OCR & DX12 Broadcast Studio
 
-**MinCapture** là ứng dụng chụp ảnh màn hình, chú thích vector Skia, quay màn hình 60 FPS tăng tốc GPU, phòng thu phát sóng chuẩn OBS + Virtual Camera 64-bit và nhận diện chữ cục bộ (100% Offline OCR) được xây dựng chuyên sâu cho **Windows 11** trên kiến trúc **Cargo Workspace Rust Core (`mincapture-core` + `mincapture-ffi`) + Avalonia 11 / .NET 10 Native UI** (không cần WebView2, truyền khung hình RGBA8 trực tiếp Zero-JPEG ở 60 FPS).
+**MinCapture** là ứng dụng chụp ảnh màn hình, chú thích vector, quay màn hình 60 FPS tăng tốc GPU, phòng thu phát sóng chuẩn OBS + Virtual Camera 64-bit và nhận diện chữ cục bộ (100% Offline OCR) được xây dựng chuyên sâu cho **Windows 11** trên kiến trúc **Pure Rust Native Iced 0.14 (`crates/mincapture-iced` + `minstudio-ui` v2 Laser Cyan-Indigo `#22D3EE -> #4F46E5 -> #38BDF8`)** kết nối trực tiếp không FFI vào **`crates/mincapture-core`** (không cần WebView2, không cần .NET runtime, truyền khung hình RGBA8 trực tiếp Zero-JPEG ở 60 FPS).
 
 ## Kiến trúc Workspace
 
 - `crates/mincapture-core`: Thư viện lõi Rust (WGC/DXGI Capture, `wgpu` DX12 GPU Compositor, WASAPI Audio Mixer + RNNoise/Gate/Compressor/Limiter, PP-OCRv5 ONNX + WinRT Fallback, SQLite FTS5, FFmpeg pipeline/trimmer, DirectShow Shared-Memory Virtual Cam, Native Ed25519 Auto-Updater).
-- `crates/mincapture-ffi`: Lớp C-ABI (`mincapture_ffi.dll`) có `catch_unwind` bảo vệ ranh giới FFI, hỗ trợ JSON-RPC và copy bộ nhớ RGBA8 trực tiếp sang Avalonia.
-- `native-ui/MinCapture.App`: Giao diện Windows 11 Native Fluent / Aurora Liquid Glass bằng **Avalonia 11 + .NET 10** (`MinCapture.exe`), đi kèm bộ kiểm thử xUnit `native-ui/MinCapture.App.Tests`.
+- `crates/mincapture-iced`: **Giao diện chính thức Pure Rust Native Iced 0.14 (`MinCapture.exe`)** — kiến trúc đa cửa sổ `iced::daemon` (Main Studio, Overlay toàn màn hình trong suốt + Kính lúp 8x + Chú thích vector inline, PinWindow nổi luôn ở trên cùng, Recorder HUD ẩn khỏi video quay, Input HUD xuyên chuột), System Tray Win32 và Phím tắt toàn cục `RegisterHotKey`.
 - `vcam-filter`: Bộ lọc nguồn DirectShow 64-bit C++ (`mincapture-vcam64.dll`) kèm harness kiểm thử COM `test_vcam_com.exe`.
-- `src-tauri` & `src`: Phiên bản Tauri v2 + React 19 (vẫn được giữ tương thích trong Cargo Workspace).
+- `crates/mincapture-ffi`, `native-ui` (Avalonia) & `src-tauri`: Nhánh cũ (đã được thay thế chính thức bởi `crates/mincapture-iced`).
 
 ## Tính năng nổi bật
 
@@ -41,17 +40,16 @@
 
 ```powershell
 # 1. Biên dịch Virtual Camera DirectShow 64-bit & chạy COM test
-pnpm run build:vcam
+powershell -ExecutionPolicy Bypass -File ./scripts/build-vcam.ps1
 
-# 2. Biên dịch Rust FFI (mincapture_ffi.dll) & chạy toàn bộ unit test Rust
-cargo test --workspace --lib
-cargo build -p mincapture-ffi --release
+# 2. Chạy toàn bộ unit test Rust cho Core & Native Iced
+cargo test -p mincapture-core -p mincapture-iced
 
-# 3. Chạy kiểm thử & build Avalonia Native UI (.NET 10)
-dotnet test ./native-ui/MinCapture.App.Tests/MinCapture.App.Tests.csproj -c Release
-dotnet run --project ./native-ui/MinCapture.App/MinCapture.App.csproj
+# 3. Khởi chạy trực tiếp MinCapture Pure Rust Native Iced
+cargo run -p mincapture-iced
 
-# 4. Đóng gói bản phát hành Native hoàn chỉnh + bộ cài NSIS (perMachine Admin)
+# 4. Build Release & đóng gói bộ cài NSIS Windows 11 (perMachine Admin)
+cargo build -p mincapture-iced --release
 powershell -ExecutionPolicy Bypass -File ./scripts/build-native-release.ps1
 ```
 

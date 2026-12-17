@@ -14,7 +14,7 @@ $winQuad = ($clean -split '-')[0] + ".0"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
-# 1. Root Cargo.toml ([workspace.package] version — shared by mincapture-core, mincapture-ffi, src-tauri)
+# 1. Root Cargo.toml ([workspace.package] version — shared by mincapture-core, mincapture-iced, mincapture-ffi, src-tauri)
 $rootCargoPath = Join-Path $repoRoot "Cargo.toml"
 $rootCargoRaw = [System.IO.File]::ReadAllText($rootCargoPath)
 $rootCargoNext = [regex]::Replace($rootCargoRaw, '(?m)^version\s*=\s*"[^"]+"', "version = `"$clean`"", 1)
@@ -71,7 +71,7 @@ finally {
 }
 
 Write-Host "Synchronized version to v$clean across:" -ForegroundColor Green
-Write-Host "  - Cargo.toml (workspace -> mincapture-core, mincapture-ffi, src-tauri)"
+Write-Host "  - Cargo.toml (workspace -> mincapture-core, mincapture-iced, mincapture-ffi, src-tauri)"
 Write-Host "  - Cargo.lock"
 Write-Host "  - package.json"
 Write-Host "  - src-tauri/tauri.conf.json"
