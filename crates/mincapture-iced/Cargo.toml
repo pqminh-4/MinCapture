@@ -3,7 +3,7 @@ name = "mincapture-iced"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-description = "MinCapture Native Iced 0.14 — Pure Rust Capture, 8x Loupe, PP-OCRv5 & DX12 Broadcast Studio (MinDesign v2 Laser Cyan-Indigo)"
+description = "MinCapture Native Iced 0.14 — Pure Rust Capture, 8x Loupe, PP-OCRv5 & DX12 Broadcast Studio (MinDesign v3.2 Spatial Bento)"
 build = "build.rs"
 
 [[bin]]

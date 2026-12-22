@@ -3342,8 +3342,6 @@ dependencies = [
 [[package]]
 name = "iced_wgpu"
 version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff144a999b0ca0f8a10257934500060240825c42e950ec0ebee9c8ae30561c13"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
@@ -3378,8 +3376,6 @@ dependencies = [
 [[package]]
 name = "iced_winit"
 version = "0.14.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7589888c8e951899cc688247a69933bb7a0511f0b4b2e122ac3fcd5dacb37f72"
 dependencies = [
  "iced_debug",
  "iced_program",
@@ -4414,7 +4410,7 @@ checksum = "d5848f5a9e8117cf94f2f90faac24a87ff81600ff8628c1e3deaab572e76bfa1"
 
 [[package]]
 name = "mincapture"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64 0.22.1",
  "image",
@@ -4438,7 +4434,7 @@ dependencies = [
 
 [[package]]
 name = "mincapture-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ab_glyph",
  "arboard",
@@ -4473,7 +4469,7 @@ dependencies = [
 
 [[package]]
 name = "mincapture-ffi"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64 0.22.1",
  "image",
@@ -4486,7 +4482,7 @@ dependencies = [
 
 [[package]]
 name = "mincapture-iced"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ab_glyph",
  "arboard",
@@ -4550,6 +4546,7 @@ dependencies = [
  "bytemuck",
  "iced",
  "minstudio-tokens",
+ "raw-window-handle",
  "windows-sys 0.59.0",
 ]
 

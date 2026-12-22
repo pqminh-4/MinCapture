@@ -24,10 +24,10 @@ use mincapture_core::broadcast::model::{
 use mincapture_core::broadcast::virtual_cam::VirtualCamDriverStatus;
 use minstudio_ui::fonts::{DISPLAY_SEMIBOLD, MONO_BOLD, MONO_MEDIUM, UI_MEDIUM, UI_SEMIBOLD};
 use minstudio_ui::theme::{
-    badge_pill_style, ghost_btn_style, glass_card_style, glass_elevated_style, glass_input_style,
-    glass_progress_style, glass_slider_style, inset_box_style, primary_btn_style, StudioTheme,
+    badge_pill_style, bento_card_style, ghost_btn_style, glass_input_style, glass_progress_style,
+    glass_slider_style, inset_box_style, primary_btn_style, StudioTheme,
 };
-use minstudio_ui::widgets::{metric_tile, section_heading};
+use minstudio_ui::widgets::section_heading;
 use uuid::Uuid;
 
 use crate::secondary::format_elapsed_mmss;
@@ -1061,22 +1061,50 @@ pub fn view_broadcast_studio<'a>(
     t: StudioTheme,
     is_vi: bool,
 ) -> Element<'a, BroadcastMsg> {
-    // 1. Telemetry Bar
+    // 1. Spatial Bento Telemetry Bar (4 balanced modular glass tiles)
+    let bento_kpi = |value: String, label: &'a str, accent_col: Color| -> Element<'a, BroadcastMsg> {
+        container(
+            column![
+                text(label)
+                    .font(MONO_BOLD)
+                    .size(9.5)
+                    .color(t.text_muted),
+                text(value)
+                    .font(MONO_BOLD)
+                    .size(16.5)
+                    .color(accent_col),
+            ]
+            .spacing(3),
+        )
+        .width(Length::FillPortion(1))
+        .padding(Padding::from([12, 14]))
+        .style(bento_card_style(t))
+        .into()
+    };
+
     let metrics = row![
-        metric_tile(
-            t,
+        bento_kpi(
             format!("{:.1} / {} FPS", status.fps_actual, status.fps_target.max(project.fps)),
-            "DX12 Zero-JPEG",
+            "DX12 ZERO-JPEG",
+            t.accent_text,
         ),
-        metric_tile(t, format!("{:.2} ms", status.render_time_ms), "GPU Frame Time"),
-        metric_tile(
-            t,
+        bento_kpi(
+            format!("{:.2} ms", status.render_time_ms),
+            "GPU FRAME TIME",
+            t.text_primary,
+        ),
+        bento_kpi(
             format!("{} / {}", status.dropped_frames, status.total_frames),
-            "Dropped / Total",
+            "DROPPED / TOTAL",
+            if status.dropped_frames > 0 { t.warn_text } else { t.ok_text },
         ),
-        metric_tile(t, format!("{:.1} GB", status.disk_free_gb), "Disk Free"),
+        bento_kpi(
+            format!("{:.1} GB", status.disk_free_gb),
+            if is_vi { "Ổ ĐĨA TRỐNG" } else { "DISK FREE" },
+            t.accent_text,
+        ),
     ]
-    .spacing(10);
+    .spacing(12);
 
     // 2. Live Preview Viewports (Program + optional Studio Mode Preview)
     let prog_scene = project
@@ -1187,10 +1215,70 @@ pub fn view_broadcast_studio<'a>(
         .into()
     };
 
-    let viewport_card = container(viewports)
+    let viewport_header = row![
+        container(
+            text(format!(
+                "DX12 COMPOSITOR · {}×{} · {} FPS",
+                project.canvas_width, project.canvas_height, project.fps
+            ))
+            .font(MONO_BOLD)
+            .size(10.0)
+            .color(t.accent_text),
+        )
+        .padding(Padding::from([3, 9]))
+        .style(badge_pill_style(t.accent_soft, t.accent_border, t.accent_text)),
+        Space::new().width(Length::Fill),
+        container(
+            text(if status.recording {
+                format!("● REC {}", format_elapsed_mmss(status.record_elapsed_ms))
+            } else if status.streaming {
+                format!("◉ LIVE {}", format_elapsed_mmss(status.stream_elapsed_ms))
+            } else if status.preview_active {
+                "● PREVIEW ACTIVE".into()
+            } else {
+                "DX12 STANDBY".into()
+            })
+            .font(MONO_BOLD)
+            .size(10.0)
+            .color(if status.recording || status.streaming {
+                t.danger_text
+            } else if status.preview_active {
+                t.ok_text
+            } else {
+                t.text_secondary
+            }),
+        )
+        .padding(Padding::from([3, 9]))
+        .style(badge_pill_style(
+            if status.recording || status.streaming {
+                t.danger_bg
+            } else if status.preview_active {
+                t.ok_bg
+            } else {
+                t.surface_inset
+            },
+            if status.recording || status.streaming {
+                t.danger
+            } else if status.preview_active {
+                t.ok
+            } else {
+                t.border_hairline
+            },
+            if status.recording || status.streaming {
+                t.danger_text
+            } else if status.preview_active {
+                t.ok_text
+            } else {
+                t.text_secondary
+            },
+        )),
+    ]
+    .align_y(Alignment::Center);
+
+    let viewport_card = container(column![viewport_header, viewports].spacing(8))
         .width(Length::Fill)
-        .padding(10)
-        .style(glass_elevated_style(t));
+        .padding(12)
+        .style(bento_card_style(t));
 
     // 3. Transport Bar
     let rec_label = if status.recording {
@@ -1292,7 +1380,7 @@ pub fn view_broadcast_studio<'a>(
     )
     .width(Length::Fill)
     .padding(12)
-    .style(glass_card_style(t));
+    .style(bento_card_style(t));
 
     // 4. Scenes Deck + Sub-Panel Selector
     let edit_scene = ui.active_editing_scene(project);
@@ -1425,7 +1513,7 @@ pub fn view_broadcast_studio<'a>(
     )
     .width(Length::Fill)
     .padding(14)
-    .style(glass_card_style(t));
+    .style(bento_card_style(t));
 
     // 5. Active Sub-Panel (Sources/Filters OR Audio/DSP OR Output/RTMP/VCam)
     let sub_panel_el: Element<'a, BroadcastMsg> = match ui.sub_panel {
@@ -1849,11 +1937,11 @@ fn view_sources_and_filters_panel<'a>(
         container(left_col)
             .width(Length::FillPortion(5))
             .padding(14)
-            .style(glass_card_style(t)),
+            .style(bento_card_style(t)),
         container(right_col)
             .width(Length::FillPortion(5))
             .padding(14)
-            .style(glass_card_style(t)),
+            .style(bento_card_style(t)),
     ]
     .spacing(12)
     .into()
@@ -1866,14 +1954,21 @@ fn view_audio_dsp_panel<'a>(
     t: StudioTheme,
     is_vi: bool,
 ) -> Element<'a, BroadcastMsg> {
-    let mut mixer_col = column![section_heading(
-        t,
-        if is_vi {
-            "BÀN TRỘN WASAPI 4 TRACK & BỘ LỌC AUDIO DSP (RNNOISE AI · GATE · COMPRESSOR · LIMITER)"
-        } else {
-            "WASAPI 4-TRACK MIXER & AUDIO DSP CHAIN (RNNOISE AI · GATE · COMPRESSOR · LIMITER)"
-        },
-    )]
+    let mut mixer_col = column![row![
+        section_heading(
+            t,
+            if is_vi {
+                "BÀN TRỘN WASAPI 4 TRACK & AUDIO DSP (RNNOISE AI · GATE · COMP · LIMITER)"
+            } else {
+                "WASAPI 4-TRACK MIXER & AUDIO DSP CHAIN (RNNOISE AI · GATE · COMP · LIMITER)"
+            },
+        ),
+        Space::new().width(Length::Fill),
+        container(text("48 kHz").font(MONO_BOLD).size(10.0).color(t.accent_text))
+            .padding(Padding::from([3, 9]))
+            .style(badge_pill_style(t.accent_soft, t.accent_border, t.accent_text)),
+    ]
+    .align_y(Alignment::Center)]
     .spacing(12);
 
     for ch in &project.audio_channels {
@@ -2101,7 +2196,7 @@ fn view_audio_dsp_panel<'a>(
     container(mixer_col)
         .width(Length::Fill)
         .padding(16)
-        .style(glass_card_style(t))
+        .style(bento_card_style(t))
         .into()
 }
 
@@ -2123,48 +2218,66 @@ fn view_output_rtmp_vcam_panel<'a>(
         _ => "mincapture-vcam64.dll not found in resources/".into(),
     };
 
-    container(
+    let encoder_bento = container(
         column![
-            section_heading(
-                t,
-                if is_vi {
-                    "CẤU HÌNH VIDEO · ENCODER · RTMP LIVESTREAM · VIRTUAL CAMERA"
-                } else {
-                    "VIDEO OUTPUT · ENCODER · RTMP LIVESTREAM · VIRTUAL CAMERA"
-                },
-            ),
+            row![
+                section_heading(
+                    t,
+                    if is_vi {
+                        "CẤU HÌNH VIDEO & ENCODER"
+                    } else {
+                        "VIDEO OUTPUT & ENCODER"
+                    },
+                ),
+                Space::new().width(Length::Fill),
+                container(
+                    text(format!(
+                        "{}×{} · {} FPS",
+                        project.canvas_width, project.canvas_height, project.fps
+                    ))
+                    .font(MONO_BOLD)
+                    .size(10.0)
+                    .color(t.accent_text),
+                )
+                .padding(Padding::from([3, 8]))
+                .style(badge_pill_style(t.accent_soft, t.accent_border, t.accent_text)),
+            ]
+            .align_y(Alignment::Center),
             row![
                 button(
                     text(format!("{}×{}", project.canvas_width, project.canvas_height))
                         .font(MONO_MEDIUM)
-                        .size(11.5),
+                        .size(11.0),
                 )
-                .padding(Padding::from([7, 11]))
-                .style(ghost_btn_style(t, true, 8.0))
+                .padding(Padding::from([6, 10]))
+                .style(ghost_btn_style(t, true, 9.0))
                 .on_press(BroadcastMsg::CycleResolution),
-                button(text(format!("{} FPS", project.fps)).font(MONO_MEDIUM).size(11.5))
-                    .padding(Padding::from([7, 11]))
-                    .style(ghost_btn_style(t, true, 8.0))
+                button(text(format!("{} FPS", project.fps)).font(MONO_MEDIUM).size(11.0))
+                    .padding(Padding::from([6, 10]))
+                    .style(ghost_btn_style(t, true, 9.0))
                     .on_press(BroadcastMsg::CycleFps),
-                button(text(format!("Encoder: {}", out.encoder)).font(MONO_MEDIUM).size(11.5))
-                    .padding(Padding::from([7, 11]))
-                    .style(ghost_btn_style(t, false, 8.0))
+                button(text(format!("Encoder: {}", out.encoder)).font(MONO_MEDIUM).size(11.0))
+                    .padding(Padding::from([6, 10]))
+                    .style(ghost_btn_style(t, false, 9.0))
                     .on_press(BroadcastMsg::CycleEncoder),
                 button(
                     text(format!("Rate: {}", out.rate_control.to_uppercase()))
                         .font(MONO_MEDIUM)
-                        .size(11.5),
+                        .size(11.0),
                 )
-                .padding(Padding::from([7, 11]))
-                .style(ghost_btn_style(t, false, 8.0))
+                .padding(Padding::from([6, 10]))
+                .style(ghost_btn_style(t, false, 9.0))
                 .on_press(BroadcastMsg::CycleRateControl),
+            ]
+            .spacing(6),
+            row![
                 button(
                     text(format!("Container: {}", out.container.to_uppercase()))
                         .font(MONO_MEDIUM)
-                        .size(11.5),
+                        .size(11.0),
                 )
-                .padding(Padding::from([7, 11]))
-                .style(ghost_btn_style(t, false, 8.0))
+                .padding(Padding::from([6, 10]))
+                .style(ghost_btn_style(t, false, 9.0))
                 .on_press(BroadcastMsg::CycleContainer),
                 button(
                     text(if out.auto_remux_mp4 {
@@ -2174,16 +2287,16 @@ fn view_output_rtmp_vcam_panel<'a>(
                     })
                     .size(11.0),
                 )
-                .padding(Padding::from([7, 11]))
-                .style(ghost_btn_style(t, out.auto_remux_mp4, 8.0))
+                .padding(Padding::from([6, 10]))
+                .style(ghost_btn_style(t, out.auto_remux_mp4, 9.0))
                 .on_press(BroadcastMsg::ToggleAutoRemux),
                 button(
                     text(format!("Replay: {}s", out.replay_duration_sec))
                         .font(MONO_MEDIUM)
                         .size(11.0),
                 )
-                .padding(Padding::from([7, 11]))
-                .style(ghost_btn_style(t, false, 8.0))
+                .padding(Padding::from([6, 10]))
+                .style(ghost_btn_style(t, false, 9.0))
                 .on_press(BroadcastMsg::CycleReplayDuration),
             ]
             .spacing(6),
@@ -2195,20 +2308,36 @@ fn view_output_rtmp_vcam_panel<'a>(
                 500.0,
                 |v| BroadcastMsg::SetBitrateKbps(v.round() as u32),
             ),
-            // RTMP Livestream section
+        ]
+        .spacing(10),
+    )
+    .width(Length::FillPortion(6))
+    .padding(16)
+    .style(bento_card_style(t));
+
+    let rtmp_bento = container(
+        column![
             row![
+                section_heading(
+                    t,
+                    if is_vi { "PHÁT TRỰC TIẾP RTMP" } else { "RTMP LIVESTREAM" },
+                ),
+                Space::new().width(Length::Fill),
                 button(
-                    text(format!("RTMP: {}", out.rtmp.service.to_uppercase()))
+                    text(out.rtmp.service.to_uppercase())
                         .font(MONO_BOLD)
-                        .size(11.0),
+                        .size(10.5),
                 )
-                .padding(Padding::from([7, 11]))
-                .style(ghost_btn_style(t, true, 8.0))
+                .padding(Padding::from([4, 10]))
+                .style(ghost_btn_style(t, true, 999.0))
                 .on_press(BroadcastMsg::CycleRtmpService),
-                text_input("rtmp://...", &out.rtmp.server_url)
-                    .on_input(BroadcastMsg::SetRtmpUrl)
-                    .padding(Padding::from([7, 10]))
-                    .style(glass_input_style(t)),
+            ]
+            .align_y(Alignment::Center),
+            text_input("rtmp://...", &out.rtmp.server_url)
+                .on_input(BroadcastMsg::SetRtmpUrl)
+                .padding(Padding::from([7, 10]))
+                .style(glass_input_style(t)),
+            row![
                 text_input("Stream Key...", &out.rtmp.stream_key)
                     .secure(!ui.show_stream_key)
                     .on_input(BroadcastMsg::SetRtmpKey)
@@ -2216,74 +2345,83 @@ fn view_output_rtmp_vcam_panel<'a>(
                     .style(glass_input_style(t)),
                 button(text(if ui.show_stream_key { "Hide" } else { "Show" }).size(11.0))
                     .padding(Padding::from([7, 10]))
-                    .style(ghost_btn_style(t, ui.show_stream_key, 8.0))
+                    .style(ghost_btn_style(t, ui.show_stream_key, 9.0))
                     .on_press(BroadcastMsg::ToggleShowStreamKey),
             ]
-            .spacing(8)
+            .spacing(6)
             .align_y(Alignment::Center),
-            // Virtual Camera section
-            container(
-                row![
-                    column![
-                        text("VIRTUAL CAMERA 64-BIT DIRECTSHOW")
-                            .font(MONO_BOLD)
-                            .size(10.5)
-                            .color(t.accent_text),
-                        text(vcam_info).size(11.5).color(t.text_secondary),
-                    ]
-                    .spacing(3)
-                    .width(Length::Fill),
-                    button(
-                        text(format!("Target: {}", out.virtual_cam.target))
-                            .font(MONO_MEDIUM)
-                            .size(11.0),
-                    )
-                    .padding(Padding::from([6, 10]))
-                    .style(ghost_btn_style(t, false, 8.0))
-                    .on_press(BroadcastMsg::CycleVcamTarget),
-                    button(
-                        text(format!("{} FPS", out.virtual_cam.fps))
-                            .font(MONO_MEDIUM)
-                            .size(11.0),
-                    )
-                    .padding(Padding::from([6, 10]))
-                    .style(ghost_btn_style(t, false, 8.0))
-                    .on_press(BroadcastMsg::CycleVcamFps),
-                    button(
-                        text(if out.virtual_cam.mirror_horizontal {
-                            "Mirror: ON"
-                        } else {
-                            "Mirror"
-                        })
-                        .size(11.0),
-                    )
-                    .padding(Padding::from([6, 10]))
-                    .style(ghost_btn_style(t, out.virtual_cam.mirror_horizontal, 8.0))
-                    .on_press(BroadcastMsg::ToggleVcamMirror),
-                    button(
-                        text(if is_vi { "Đăng ký Driver" } else { "Register Driver" })
-                            .font(UI_SEMIBOLD)
-                            .size(11.0),
-                    )
-                    .padding(Padding::from([6, 10]))
-                    .style(primary_btn_style(t))
-                    .on_press(BroadcastMsg::RegisterVcamDriver),
-                    button(text(if is_vi { "Gỡ Driver" } else { "Unregister" }).size(11.0))
-                        .padding(Padding::from([6, 10]))
-                        .style(ghost_btn_style(t, false, 8.0))
-                        .on_press(BroadcastMsg::UnregisterVcamDriver),
-                ]
-                .spacing(6)
-                .align_y(Alignment::Center),
-            )
-            .padding(12)
-            .style(inset_box_style(t)),
         ]
-        .spacing(12),
+        .spacing(10),
+    )
+    .width(Length::FillPortion(4))
+    .padding(16)
+    .style(bento_card_style(t));
+
+    let vcam_bento = container(
+        row![
+            column![
+                text("VIRTUAL CAMERA 64-BIT DIRECTSHOW")
+                    .font(MONO_BOLD)
+                    .size(10.5)
+                    .color(t.accent_text),
+                text(vcam_info).size(11.5).color(t.text_secondary),
+            ]
+            .spacing(3)
+            .width(Length::Fill),
+            button(
+                text(format!("Target: {}", out.virtual_cam.target))
+                    .font(MONO_MEDIUM)
+                    .size(11.0),
+            )
+            .padding(Padding::from([6, 10]))
+            .style(ghost_btn_style(t, false, 9.0))
+            .on_press(BroadcastMsg::CycleVcamTarget),
+            button(
+                text(format!("{} FPS", out.virtual_cam.fps))
+                    .font(MONO_MEDIUM)
+                    .size(11.0),
+            )
+            .padding(Padding::from([6, 10]))
+            .style(ghost_btn_style(t, false, 9.0))
+            .on_press(BroadcastMsg::CycleVcamFps),
+            button(
+                text(if out.virtual_cam.mirror_horizontal {
+                    "Mirror: ON"
+                } else {
+                    "Mirror"
+                })
+                .size(11.0),
+            )
+            .padding(Padding::from([6, 10]))
+            .style(ghost_btn_style(t, out.virtual_cam.mirror_horizontal, 9.0))
+            .on_press(BroadcastMsg::ToggleVcamMirror),
+            button(
+                text(if is_vi { "Đăng ký Driver" } else { "Register Driver" })
+                    .font(UI_SEMIBOLD)
+                    .size(11.0),
+            )
+            .padding(Padding::from([6, 12]))
+            .style(primary_btn_style(t))
+            .on_press(BroadcastMsg::RegisterVcamDriver),
+            button(text(if is_vi { "Gỡ Driver" } else { "Unregister" }).size(11.0))
+                .padding(Padding::from([6, 10]))
+                .style(ghost_btn_style(t, false, 9.0))
+                .on_press(BroadcastMsg::UnregisterVcamDriver),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center),
     )
     .width(Length::Fill)
     .padding(16)
-    .style(glass_card_style(t))
+    .style(bento_card_style(t));
+
+    column![
+        row![encoder_bento, rtmp_bento]
+            .spacing(12)
+            .align_y(Alignment::Start),
+        vcam_bento,
+    ]
+    .spacing(12)
     .into()
 }
 

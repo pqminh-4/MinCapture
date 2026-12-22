@@ -12,12 +12,13 @@ use iced::{
 };
 use image::RgbaImage;
 use mincapture_core::storage::db::CaptureRecord;
-use minstudio_ui::fonts::{MONO_BOLD, MONO_MEDIUM, UI_MEDIUM, UI_SEMIBOLD};
+use minstudio_ui::bento_tile;
+use minstudio_ui::fonts::{DISPLAY_SEMIBOLD, MONO_BOLD, MONO_MEDIUM, UI_MEDIUM, UI_SEMIBOLD};
 use minstudio_ui::theme::{
-    ghost_btn_style, glass_card_style, glass_elevated_style, glass_input_style, glass_slider_style,
+    badge_pill_style, bento_card_style, ghost_btn_style, glass_input_style, glass_slider_style,
     inset_box_style, primary_btn_style, StudioTheme,
 };
-use minstudio_ui::widgets::section_heading;
+use minstudio_ui::widgets::{keycap, section_heading, v_divider};
 
 use crate::annotations::{
     draw_annotation_on_frame, rasterize_annotated_image, AnnotationDoc, AnnotationItem,
@@ -286,30 +287,69 @@ pub fn view_annotation_studio<'a>(
 ) -> Element<'a, StudioMsg> {
     if state.base_rgba.is_none() {
         return container(
-            column![
-                section_heading(
-                    t,
-                    if is_vi {
-                        "ANNOTATION STUDIO — CHÚ THÍCH VECTOR & BEAUTIFY"
+            bento_tile(
+                t,
+                22,
+                column![
+                    row![
+                        container(
+                            text("VECTOR STUDIO")
+                                .font(MONO_BOLD)
+                                .size(10.0)
+                                .color(t.accent_text),
+                        )
+                        .padding(Padding::from([3, 9]))
+                        .style(badge_pill_style(t.accent_soft, t.accent_border, t.accent_text)),
+                        Space::new().width(8),
+                        text(if is_vi {
+                            "Chú thích Vector 2D & Beautify Frame"
+                        } else {
+                            "2D Vector Annotation & Beautify Frame"
+                        })
+                        .font(DISPLAY_SEMIBOLD)
+                        .size(16.0)
+                        .color(t.text_primary),
+                    ]
+                    .align_y(Alignment::Center),
+                    text(if is_vi {
+                        "Chưa có ảnh nào được mở trong Studio. Hãy chụp chọn vùng, chụp cửa sổ hoặc mở ảnh bất kỳ từ Bộ sưu tập Bento / Thư viện FTS5."
                     } else {
-                        "ANNOTATION STUDIO — VECTOR EDITOR & BEAUTIFY"
-                    },
-                ),
-                text(if is_vi {
-                    "Chưa có ảnh nào được mở trong Studio. Hãy chụp chọn vùng, chụp toàn màn hình hoặc chọn một ảnh từ Thư viện FTS5."
-                } else {
-                    "No image loaded in Studio yet. Capture a region/fullscreen or open any screenshot from the FTS5 Library."
-                })
-                .size(13.0)
-                .color(t.text_muted),
-            ]
-            .spacing(10),
+                        "No image loaded in Studio yet. Capture a region/window or open any screenshot from the Bento Gallery or FTS5 Library."
+                    })
+                    .size(13.0)
+                    .color(t.text_secondary),
+                    row![
+                        keycap(t, "Ctrl+Z Undo"),
+                        keycap(t, "Ctrl+Y Redo"),
+                        keycap(t, "13 Vector Tools"),
+                        keycap(t, "RGBA8 Export"),
+                    ]
+                    .spacing(6),
+                ]
+                .spacing(12)
+                .width(Length::Fill),
+            ),
         )
         .width(Length::Fill)
-        .padding(24)
-        .style(glass_card_style(t))
         .into();
     }
+
+    let doc_meta = match (&state.record, &state.base_rgba) {
+        (Some(rec), Some(img)) => format!(
+            "{} · {}×{} · {} items",
+            rec.title,
+            img.width(),
+            img.height(),
+            state.doc.items.len()
+        ),
+        (_, Some(img)) => format!(
+            "{}×{} · {} items",
+            img.width(),
+            img.height(),
+            state.doc.items.len()
+        ),
+        _ => String::new(),
+    };
 
     let tools = [
         AnnotationTool::Select,
@@ -337,7 +377,7 @@ pub fn view_annotation_studio<'a>(
                     .size(11.0),
             )
             .padding(Padding::from([6, 8]))
-            .style(ghost_btn_style(t, active, 8.0))
+            .style(ghost_btn_style(t, active, 9.0))
             .on_press(StudioMsg::SelectTool(tool)),
         );
     }
@@ -354,72 +394,93 @@ pub fn view_annotation_studio<'a>(
         );
     }
 
-    let controls_row = row![
-        palette_row,
-        Space::new().width(8),
-        text(format!("{:.0}px", state.doc.stroke_width))
+    let header_bar = row![
+        container(
+            text("ANNOTATION STUDIO")
+                .font(MONO_BOLD)
+                .size(10.0)
+                .color(t.accent_text),
+        )
+        .padding(Padding::from([3, 8]))
+        .style(badge_pill_style(t.accent_soft, t.accent_border, t.accent_text)),
+        text(doc_meta)
             .font(MONO_MEDIUM)
             .size(11.0)
             .color(t.text_secondary),
+        Space::new().width(Length::Fill),
+        button(text("↶ Undo").font(UI_MEDIUM).size(11.0))
+            .padding(Padding::from([5, 9]))
+            .style(ghost_btn_style(t, state.doc.can_undo(), 9.0))
+            .on_press(StudioMsg::Undo),
+        button(text("↷ Redo").font(UI_MEDIUM).size(11.0))
+            .padding(Padding::from([5, 9]))
+            .style(ghost_btn_style(t, state.doc.can_redo(), 9.0))
+            .on_press(StudioMsg::Redo),
+        button(text(if is_vi { "Xóa chọn" } else { "Delete" }).size(11.0))
+            .padding(Padding::from([5, 9]))
+            .style(ghost_btn_style(t, state.doc.selected_index.is_some(), 9.0))
+            .on_press(StudioMsg::DeleteSelected),
+        button(text(if is_vi { "Xóa hết" } else { "Clear" }).size(11.0))
+            .padding(Padding::from([5, 9]))
+            .style(ghost_btn_style(t, false, 9.0))
+            .on_press(StudioMsg::ClearAll),
+    ]
+    .spacing(6)
+    .align_y(Alignment::Center);
+
+    let controls_row = row![
+        palette_row,
+        v_divider(t, 20.0),
+        text(format!("{:.0}px", state.doc.stroke_width))
+            .font(MONO_MEDIUM)
+            .size(11.0)
+            .color(t.accent_text),
         container(
             slider(1.5..=14.0, state.doc.stroke_width, StudioMsg::SetStrokeWidth)
                 .step(0.5_f32)
                 .style(glass_slider_style(t)),
         )
-        .width(Length::Fixed(90.0)),
-        Space::new().width(8),
+        .width(Length::Fixed(96.0)),
+        v_divider(t, 20.0),
         text_input(
             if is_vi { "Nội dung chữ..." } else { "Text label..." },
             &state.doc.pending_text,
         )
         .on_input(StudioMsg::TextChanged)
-        .padding(Padding::from([5, 9]))
-        .width(Length::Fixed(160.0))
+        .padding(Padding::from([5, 10]))
+        .width(Length::Fixed(200.0))
         .style(glass_input_style(t)),
         Space::new().width(Length::Fill),
-        button(text("↶ Undo").size(11.0))
-            .padding(Padding::from([5, 9]))
-            .style(ghost_btn_style(t, state.doc.can_undo(), 8.0))
-            .on_press(StudioMsg::Undo),
-        button(text("↷ Redo").size(11.0))
-            .padding(Padding::from([5, 9]))
-            .style(ghost_btn_style(t, state.doc.can_redo(), 8.0))
-            .on_press(StudioMsg::Redo),
-        button(text(if is_vi { "Xóa chọn" } else { "Del" }).size(11.0))
-            .padding(Padding::from([5, 9]))
-            .style(ghost_btn_style(t, state.doc.selected_index.is_some(), 8.0))
-            .on_press(StudioMsg::DeleteSelected),
-        button(text(if is_vi { "Xóa hết" } else { "Clear" }).size(11.0))
-            .padding(Padding::from([5, 9]))
-            .style(ghost_btn_style(t, false, 8.0))
-            .on_press(StudioMsg::ClearAll),
+        keycap(t, "Ctrl+Z"),
+        keycap(t, "Ctrl+Y"),
     ]
-    .spacing(5)
+    .spacing(8)
     .align_y(Alignment::Center);
 
-    let toolbar = container(column![tool_row, controls_row].spacing(8))
+    let toolbar = container(column![header_bar, tool_row, controls_row].spacing(9))
         .width(Length::Fill)
-        .padding(12)
-        .style(glass_elevated_style(t));
+        .padding(14)
+        .style(bento_card_style(t));
 
     let canvas_card = container(
-        Canvas::new(StudioCanvasProgram {
-            state,
-            accent: t.accent_from,
-        })
+        container(
+            Canvas::new(StudioCanvasProgram {
+                state,
+                accent: t.accent_from,
+            })
+            .width(Length::Fill)
+            .height(Length::Fixed(410.0)),
+        )
         .width(Length::Fill)
-        .height(Length::Fixed(410.0)),
+        .padding(4)
+        .style(inset_box_style(t)),
     )
     .width(Length::Fill)
-    .padding(8)
-    .style(glass_card_style(t));
+    .padding(10)
+    .style(bento_card_style(t));
 
-    // Beautify + Export Bar
-    let mut presets_row = row![
-        text("BEAUTIFY:").font(MONO_BOLD).size(10.5).color(t.accent_text),
-    ]
-    .spacing(5)
-    .align_y(Alignment::Center);
+    // Modular Spatial Bento Bottom Deck: Beautify Frame Bento Card + Instant Export Bento Card
+    let mut presets_row = row![].spacing(5).align_y(Alignment::Center);
     for (idx, lbl) in [
         (0u8, "None"),
         (1, "Laser"),
@@ -430,30 +491,45 @@ pub fn view_annotation_studio<'a>(
         (6, "Pearl"),
     ] {
         presets_row = presets_row.push(
-            button(text(lbl).size(10.5))
-                .padding(Padding::from([4, 8]))
-                .style(ghost_btn_style(t, state.doc.beautify.preset == idx, 7.0))
+            button(text(lbl).font(UI_MEDIUM).size(10.5))
+                .padding(Padding::from([5, 9]))
+                .style(ghost_btn_style(t, state.doc.beautify.preset == idx, 9.0))
                 .on_press(StudioMsg::SetBeautifyPreset(idx)),
         );
     }
 
-    let beautify_export = container(
+    let beautify_bento = container(
         column![
             row![
-                presets_row,
+                section_heading(
+                    t,
+                    if is_vi {
+                        "KHUNG BEAUTIFY & BO GÓC"
+                    } else {
+                        "BEAUTIFY FRAME COMPOSER"
+                    },
+                ),
                 Space::new().width(Length::Fill),
                 button(
                     text(format!("Chrome: {}", state.doc.beautify.window_chrome))
                         .font(MONO_MEDIUM)
                         .size(10.5),
                 )
-                .padding(Padding::from([5, 9]))
-                .style(ghost_btn_style(t, state.doc.beautify.window_chrome != "none", 7.0))
+                .padding(Padding::from([4, 9]))
+                .style(ghost_btn_style(
+                    t,
+                    state.doc.beautify.window_chrome != "none",
+                    999.0,
+                ))
                 .on_press(StudioMsg::CycleBeautifyChrome),
+            ]
+            .align_y(Alignment::Center),
+            presets_row,
+            row![
                 text(format!("Pad {}px", state.doc.beautify.padding))
                     .font(MONO_MEDIUM)
                     .size(10.5)
-                    .color(t.text_muted),
+                    .color(t.text_secondary),
                 container(
                     slider(
                         16.0..=96.0,
@@ -463,11 +539,12 @@ pub fn view_annotation_studio<'a>(
                     .step(4.0_f32)
                     .style(glass_slider_style(t)),
                 )
-                .width(Length::Fixed(72.0)),
-                text(format!("R {}px", state.doc.beautify.corner_radius))
+                .width(Length::Fill),
+                Space::new().width(10),
+                text(format!("Radius {}px", state.doc.beautify.corner_radius))
                     .font(MONO_MEDIUM)
                     .size(10.5)
-                    .color(t.text_muted),
+                    .color(t.text_secondary),
                 container(
                     slider(
                         0.0..=28.0,
@@ -477,50 +554,93 @@ pub fn view_annotation_studio<'a>(
                     .step(2.0_f32)
                     .style(glass_slider_style(t)),
                 )
-                .width(Length::Fixed(64.0)),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center),
-            row![
-                button(
-                    text(if is_vi { "Lưu ảnh (RGBA8)" } else { "Save Annotated" })
-                        .font(UI_SEMIBOLD)
-                        .size(12.0),
-                )
-                .padding(Padding::from([8, 16]))
-                .style(primary_btn_style(t))
-                .on_press(StudioMsg::SaveAnnotated),
-                button(
-                    text(if is_vi { "Chép Clipboard" } else { "Copy Image" })
-                        .font(UI_SEMIBOLD)
-                        .size(12.0),
-                )
-                .padding(Padding::from([8, 14]))
-                .style(ghost_btn_style(t, true, 9.0))
-                .on_press(StudioMsg::CopyAnnotated),
-                button(
-                    text(if is_vi { "Ghim nổi (PinWindow)" } else { "Pin to Screen" })
-                        .font(UI_SEMIBOLD)
-                        .size(12.0),
-                )
-                .padding(Padding::from([8, 14]))
-                .style(ghost_btn_style(t, false, 9.0))
-                .on_press(StudioMsg::PinAnnotated),
-                button(text("OCR PP-OCRv5").font(MONO_BOLD).size(11.5))
-                    .padding(Padding::from([8, 14]))
-                    .style(ghost_btn_style(t, false, 9.0))
-                    .on_press(StudioMsg::RunOcrOnStudio),
+                .width(Length::Fill),
             ]
             .spacing(8)
             .align_y(Alignment::Center),
         ]
         .spacing(10),
     )
-    .width(Length::Fill)
-    .padding(12)
-    .style(inset_box_style(t));
+    .width(Length::FillPortion(6))
+    .padding(14)
+    .style(bento_card_style(t));
 
-    column![toolbar, canvas_card, beautify_export]
+    let export_bento = container(
+        column![
+            section_heading(
+                t,
+                if is_vi {
+                    "XUẤT NHANH & GHIM NỔI"
+                } else {
+                    "INSTANT EXPORT & ACTIONS"
+                },
+            ),
+            row![
+                button(
+                    container(
+                        text(if is_vi { "Lưu RGBA8" } else { "Save Annotated" })
+                            .font(UI_SEMIBOLD)
+                            .size(12.0),
+                    )
+                    .width(Length::Fill)
+                    .align_x(iced::alignment::Horizontal::Center),
+                )
+                .width(Length::Fill)
+                .padding(Padding::from([8, 12]))
+                .style(primary_btn_style(t))
+                .on_press(StudioMsg::SaveAnnotated),
+                button(
+                    container(
+                        text(if is_vi { "Chép ảnh" } else { "Copy Image" })
+                            .font(UI_SEMIBOLD)
+                            .size(12.0),
+                    )
+                    .width(Length::Fill)
+                    .align_x(iced::alignment::Horizontal::Center),
+                )
+                .width(Length::Fill)
+                .padding(Padding::from([8, 12]))
+                .style(ghost_btn_style(t, true, 10.0))
+                .on_press(StudioMsg::CopyAnnotated),
+            ]
+            .spacing(8),
+            row![
+                button(
+                    container(
+                        text(if is_vi { "📌 Ghim nổi" } else { "📌 Pin Screen" })
+                            .font(UI_SEMIBOLD)
+                            .size(11.5),
+                    )
+                    .width(Length::Fill)
+                    .align_x(iced::alignment::Horizontal::Center),
+                )
+                .width(Length::Fill)
+                .padding(Padding::from([7, 10]))
+                .style(ghost_btn_style(t, false, 10.0))
+                .on_press(StudioMsg::PinAnnotated),
+                button(
+                    container(text("OCR PP-OCRv5").font(MONO_BOLD).size(11.0))
+                        .width(Length::Fill)
+                        .align_x(iced::alignment::Horizontal::Center),
+                )
+                .width(Length::Fill)
+                .padding(Padding::from([7, 10]))
+                .style(ghost_btn_style(t, false, 10.0))
+                .on_press(StudioMsg::RunOcrOnStudio),
+            ]
+            .spacing(8),
+        ]
+        .spacing(10),
+    )
+    .width(Length::FillPortion(4))
+    .padding(14)
+    .style(bento_card_style(t));
+
+    let bottom_bento = row![beautify_bento, export_bento]
+        .spacing(12)
+        .align_y(Alignment::Start);
+
+    column![toolbar, canvas_card, bottom_bento]
         .spacing(12)
         .into()
 }

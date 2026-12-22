@@ -8,7 +8,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.4.0"
 authors = ["MinCapture"]
 edition = "2021"
 
@@ -70,3 +70,7 @@ codegen-units = 1
 lto = true
 opt-level = 3
 strip = true
+
+[patch.crates-io]
+iced_wgpu = { path = "vendor/mindesign/crates/iced_wgpu" }
+iced_winit = { path = "vendor/mindesign/crates/iced_winit" }

@@ -81,7 +81,7 @@ jobs:
             $downloadUrl = "https://github.com/${{ github.repository }}/releases/download/v${ver}/MinCapture_Native_${ver}_x64-setup.exe"
             $manifest = @{
               version = $ver
-              notes = "MinCapture Pure Rust Native Iced v${ver} — Laser Cyan-Indigo Multi-Window Overlay, 8x Loupe, PinWindow, DX12 Broadcast Studio & Ed25519 Auto-Updater"
+              notes = "MinCapture v${ver} -- MinDesign v3.2 Spatial Bento, True Win11 DX12 DirectComposition Glass, Maximize Guard & Ed25519 Auto-Updater"
               pub_date = $pubDate
               platforms = @{
                 "windows-x86_64" = @{
@@ -93,6 +93,9 @@ jobs:
             $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
             [System.IO.File]::WriteAllText("./dist-native/latest-native.json", $manifest, $utf8NoBom)
           } else {
+            if ($env:GITHUB_REF -like "refs/tags/v*") {
+              throw "TAURI_SIGNING_PRIVATE_KEY secret is required for tagged releases to preserve Ed25519 Auto-Update!"
+            }
             Write-Warning "TAURI_SIGNING_PRIVATE_KEY not configured; skipping Ed25519 manifest generation."
           }
 
@@ -102,16 +105,16 @@ jobs:
         with:
           name: "MinCapture ${{ github.ref_name }}"
           body: |
-            ## MinCapture ${{ github.ref_name }} — Pure Rust Native Iced 0.14 Release (Laser Cyan-Indigo)
+            ## MinCapture ${{ github.ref_name }} — MinDesign v3.2 Spatial Bento · Pure Rust Iced 0.14
 
             ### Điểm nổi bật
-            - **100% Pure Rust Native Iced 0.14 (`crates/mincapture-iced` + `minstudio-ui` v2)**: Thay thế hoàn toàn Avalonia/.NET & Tauri WebView2 — kết nối trực tiếp không FFI vào `mincapture-core`, 3 chế độ giao diện (`Obsidian Aurora` / `Luminous Pearl` / `Optical Lite`), song ngữ VI/EN và Command Palette (`Ctrl+K`).
-            - **Kiến trúc đa cửa sổ (`iced::daemon`)**:
-              - **Overlay toàn màn hình trong suốt**: Kéo chọn vùng đa màn hình, tự bắt khung cửa sổ (`enumerate_visible_windows`), kính lúp 8x bám chuột thời gian thực (`HEX/RGB/HSL/OKLCH`), và thanh vẽ chú thích vector ngay trên Overlay (Mũi tên, Khung, Làm mờ, Chữ, Số thứ tự).
-              - **Cửa sổ Ghim ảnh nổi (`PinWindow`)** luôn ở trên cùng (kéo thả, cuộn zoom giữ tỉ lệ, `Ctrl+Cuộn` chỉnh độ mờ Win32, quét OCR 1-click).
-              - **Chụp cuộn dài (`capture_scrolling_region`)**, **Phím tắt toàn cục Win32 (`RegisterHotKey`)**, **Input HUD (`InputHookController`)**, **Recorder HUD** (`WDA_EXCLUDEFROMCAPTURE`) và **System Tray** đầy đủ.
-            - **Broadcast Studio DX12 Zero-JPEG 60 FPS (`latest_raw_frame`)**: Khung xem trước trực tiếp (Program + Studio Mode Preview + T-Bar), quản lý Cảnh & 7 loại Nguồn + Bộ lọc GPU (Chroma Key, Color Correction), bàn trộn WASAPI 4-Track + Audio DSP (RNNoise AI, Gate, Compressor, Limiter), RTMP Livestream & Virtual Camera 64-bit.
-            - **Tải tự động PP-OCRv5 & FFmpeg 7.1.1 (SHA-256)**, tìm kiếm **SQLite FTS5** tiếng Việt không dấu, trình cắt video MP4/GIF/WebP và **Native Ed25519 Auto-Updater**.
+            - **MinDesign v3.2 — Option 1: Spatial Bento & VisionOS Floating Dock**: Giao diện mô-đun Spatial Bento hiện đại với thanh dock nổi bên trái tự thu gọn, bảng hành động đáy tối giản và đưa toàn bộ tuỳ chỉnh Giao diện / Hiệu ứng kính vào tab **Cài đặt**.
+            - **Kính mờ xuyên thấu Windows 11 thật (`DX12 DirectComposition` + `WS_EX_NOREDIRECTIONBITMAP`)**: Hỗ trợ chuyển đổi tức thì **Win11 Acrylic** và **ClearGlass (0-Blur)**, thanh trượt chỉnh độ mờ nền xuyên thấu & độ mờ menu mở rộng độc lập; chỉ áp dụng chuẩn xác lên cửa sổ Dashboard chính mà không ảnh hưởng Overlay/Pin/HUD.
+            - **Khắc phục triệt để lỗi phóng to cửa sổ (`WM_STYLECHANGING` Subclass Guard)**: Chặn hoàn toàn việc xuất hiện lại cụm nút `_ □ ×` mặc định của Windows khi phóng to, thu nhỏ hoặc Aero Snap.
+            - **Nâng cấp bộ cài đặt & Tự động cập nhật (Ed25519 Minisign)**:
+              - Tự động kiểm tra bản cập nhật ngầm ngay khi khởi động và hiển thị huy hiệu `↑ vX.Y.Z` khi có phiên bản mới.
+              - Cơ chế `SafePrepareOverwrite` trong bộ cài NSIS cho phép thay thế an toàn `mincapture-vcam64.dll` và `MinCapture.exe` ngay cả khi đang bị trình duyệt/OBS/Zoom khoá tệp.
+            - **Đầy đủ hệ thống đa cửa sổ (`iced::daemon`)**: Overlay kính lúp 8x (`HEX/RGB/HSL/OKLCH`), Chú thích Vector, PinWindow luôn trên cùng, Chụp cuộn dài, Broadcast Studio DX12 60 FPS Zero-JPEG, WASAPI DSP (RNNoise AI), PP-OCRv5 & tìm kiếm SQLite FTS5 tiếng Việt không dấu.
           files: |
             dist-native/MinCapture_Native_*_x64-setup.exe
             dist-native/MinCapture_Native_*_x64-setup.exe.sig

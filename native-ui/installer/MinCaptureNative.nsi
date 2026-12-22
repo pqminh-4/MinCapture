@@ -3,11 +3,29 @@ Unicode True
 !include "MUI2.nsh"
 !include "x64.nsh"
 !include "FileFunc.nsh"
+!include "LogicLib.nsh"
 !include "..\..\src-tauri\nsis\vcam-hooks.nsh"
+
+; Safely moves aside a locked DLL/EXE (e.g. mincapture-vcam64.dll held by Chrome/OBS/Zoom/FrameServer)
+; so Windows NTFS allows extracting the fresh binary without an "Error opening file for writing" popup.
+!macro SafePrepareOverwrite FILE_PATH
+    Delete "${FILE_PATH}.old.*"
+    ${If} ${FileExists} "${FILE_PATH}"
+        ClearErrors
+        Delete "${FILE_PATH}"
+        ${If} ${FileExists} "${FILE_PATH}"
+            DetailPrint "File locked by another process, staging side-by-side replacement: ${FILE_PATH}"
+            System::Call 'kernel32::GetTickCount() i .r0'
+            Rename "${FILE_PATH}" "${FILE_PATH}.old.$0"
+            Delete /REBOOTOK "${FILE_PATH}.old.$0"
+            ClearErrors
+        ${EndIf}
+    ${EndIf}
+!macroend
 
 !define APP_NAME "MinCapture"
 !ifndef APP_VERSION
-  !define APP_VERSION "0.3.0"
+  !define APP_VERSION "0.4.0"
 !endif
 !define APP_PUBLISHER "MinCapture Studio"
 !define APP_EXE "MinCapture.exe"
@@ -82,6 +100,11 @@ Section "MinCapture Pure Rust Native (Iced 0.14)" SecMain
     Delete "$INSTDIR\System.*.dll"
     Delete "$INSTDIR\Microsoft.*.dll"
 
+    ; Safely move aside files that may still be mapped by browsers/OBS/Zoom/FrameServer
+    !insertmacro SafePrepareOverwrite "$INSTDIR\resources\mincapture-vcam64.dll"
+    !insertmacro SafePrepareOverwrite "$INSTDIR\${APP_EXE}"
+    !insertmacro SafePrepareOverwrite "$INSTDIR\DirectML.dll"
+
     SetOutPath "$INSTDIR"
     File /r "..\..\dist-native\publish\*.*"
 
@@ -140,7 +163,9 @@ Section "Uninstall"
     Delete /REBOOTOK "$INSTDIR\*.json"
     Delete /REBOOTOK "$INSTDIR\*.dat"
     Delete /REBOOTOK "$INSTDIR\*.pdb"
+    Delete /REBOOTOK "$INSTDIR\*.old.*"
     Delete /REBOOTOK "$INSTDIR\resources\mincapture-vcam64.dll"
+    Delete /REBOOTOK "$INSTDIR\resources\mincapture-vcam64.dll.old.*"
     RMDir "$INSTDIR\resources"
     RMDir "$INSTDIR"
 

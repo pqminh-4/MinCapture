@@ -10,7 +10,7 @@ mod secondary;
 mod studio_ui;
 
 use app::MinCaptureApp;
-use minstudio_ui::{AppId, StudioTheme, ThemeMode};
+use minstudio_ui::{AppId, LayoutPreset, StudioTheme, ThemeMode};
 
 fn main() -> iced::Result {
     let _ = tracing_subscriber::fmt()
@@ -20,11 +20,12 @@ fn main() -> iced::Result {
     let args: Vec<String> = std::env::args().collect();
 
     if args.iter().any(|a| a == "--smoke-test") {
-        for mode in [
-            ThemeMode::ObsidianAurora,
-            ThemeMode::LuminousPearl,
-            ThemeMode::OpticalLite,
-        ] {
+        assert_eq!(
+            LayoutPreset::default_for_app(AppId::MinCapture),
+            LayoutPreset::SpatialBento,
+            "MinCapture must lock to MinDesign v3.2 Option 1 — Spatial Bento"
+        );
+        for mode in ThemeMode::ALL {
             let t = StudioTheme::new(AppId::MinCapture, mode, None);
             assert_eq!(t.palette.app, AppId::MinCapture);
         }
@@ -37,7 +38,7 @@ fn main() -> iced::Result {
             "Global hotkey parser failed"
         );
         println!(
-            "mincapture-iced v{} smoke-test OK: AppId::MinCapture (Laser Cyan-Indigo) x 3 modes + {} embedded fonts + multi-window daemon + tray/hotkeys.",
+            "mincapture-iced v{} smoke-test OK: AppId::MinCapture (Laser Cyan-Indigo) x 5 modes (MinDesign v3.2 Spatial Bento) + {} embedded fonts + multi-window daemon + tray/hotkeys.",
             env!("CARGO_PKG_VERSION"),
             minstudio_ui::fonts::ALL_FONT_BYTES.len()
         );

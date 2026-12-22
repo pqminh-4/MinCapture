@@ -5,17 +5,17 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use iced::futures::SinkExt;
 use iced::keyboard;
 use iced::widget::{
-    button, column, container, image as iced_image, progress_bar, row, scrollable, stack, text,
-    text_input, Space,
+    button, column, container, image as iced_image, progress_bar, row, scrollable, slider, stack,
+    text, text_input, Space,
 };
 use iced::{
-    window, Alignment, Color, Element, Event, Length, Padding, Point, Size, Subscription, Task,
-    Theme,
+    window, Alignment, Border, Color, Element, Event, Length, Padding, Point, Shadow, Size,
+    Subscription, Task, Theme, Vector,
 };
 use mincapture_core::broadcast::model::{
     BroadcastDeviceInventory, BroadcastProject, BroadcastRuntimeStatus, ChannelMeterReading,
@@ -53,18 +53,24 @@ use mincapture_core::updater::{
     check_for_native_updates, download_and_install_native_update, UpdateCheckResult,
     UpdateProgressEvent,
 };
-use minstudio_ui::chrome::{crafted_by_badge, unified_titlebar, TitlebarProps};
+use minstudio_ui::chrome::{crafted_by_badge, spatial_header, TitlebarProps};
+use minstudio_ui::dock::{
+    bottom_action_dock, left_floating_dock, spatial_shell, DockItem, FloatingDockState,
+    SpatialShellProps,
+};
 use minstudio_ui::fonts::{
     DISPLAY_SEMIBOLD, MONO_BOLD, MONO_MEDIUM, UI_MEDIUM, UI_REGULAR, UI_SEMIBOLD,
 };
-use minstudio_ui::shaders::aurora_backdrop;
 use minstudio_ui::theme::{
-    badge_pill_style, ghost_btn_style, glass_card_style, glass_elevated_style, glass_input_style,
-    glass_ornament_style, glass_progress_style, glass_scrollable_style, inset_box_style,
-    nav_pill_btn_style, primary_btn_style, rail_style, window_shell_style, StudioTheme,
+    badge_pill_style, bento_card_style, ghost_btn_style, glass_elevated_style, glass_input_style,
+    glass_progress_style, glass_scrollable_style, glass_slider_style, inset_box_style,
+    primary_btn_style, StudioTheme,
 };
-use minstudio_ui::widgets::{metric_tile, section_heading};
-use minstudio_ui::{AppId, ThemeMode};
+use minstudio_ui::widgets::{keycap, section_heading, v_divider};
+use minstudio_ui::{
+    apply_window_backdrop_for_window, bento_tile, AppId, BackdropBlurMode, BackdropStatus,
+    GlassSettings, LayoutPreset, ThemeMode,
+};
 use tokio::sync::mpsc;
 
 use crate::annotations::{rasterize_annotated_image, AnnotationItem};
@@ -250,7 +256,20 @@ pub enum Message {
     PaletteQueryChanged(String),
 
     // Theme & Navigation
+    // MinDesign v3.2 VisionOS Theme, Floating Dock & Live Glass Settings
+    BackdropApplied(BackdropStatus),
+    #[allow(dead_code)]
     CycleThemeMode,
+    SetThemeMode(ThemeMode),
+    ToggleGlassPanel,
+    ApplyGlassSettings(GlassSettings),
+    SetBackdropFrost(f32),
+    SetMenuExpandedFrost(f32),
+    SetBackdropBlurMode(BackdropBlurMode),
+    DockHover(bool),
+    ToggleDockPin,
+    DockAnimTick(Instant),
+    CursorMoved(window::Id, [f32; 2]),
     ToggleLanguage,
     SelectTab(StudioTab),
 
@@ -270,6 +289,7 @@ pub enum Message {
     CopyColorHex(String),
     CopyText(String),
     CopyLatestImage,
+    CopyCaptureImage(String),
     OpenLatestInStudio,
 
     // Floating PinWindow
@@ -363,6 +383,7 @@ pub enum Message {
     ImportFfmpegExe,
     CheckForUpdates,
     UpdateCheckDone(Result<UpdateCheckResult, String>),
+    SilentUpdateCheckDone(Result<UpdateCheckResult, String>),
     InstallNativeUpdate,
     UpdateInstallDone(Result<bool, String>),
 
@@ -373,6 +394,14 @@ pub struct MinCaptureApp {
     core: Option<Arc<CoreState>>,
     sink: EventSink,
     theme_mode: ThemeMode,
+    backdrop_status: BackdropStatus,
+    glass: GlassSettings,
+    dock: FloatingDockState,
+    glass_panel_open: bool,
+    cursor_norm: [f32; 2],
+    main_size: Size,
+    started_at: Instant,
+    last_dock_tick: Option<Instant>,
     is_vi: bool,
     active_tab: StudioTab,
 
@@ -497,10 +526,19 @@ impl MinCaptureApp {
         let mut broadcast_ui = BroadcastUiState::new();
         broadcast_ui.vcam_driver = vcam_st;
 
+        let layout_preset = LayoutPreset::default_for_app(AppId::MinCapture);
         let mut app = Self {
             core,
             sink,
-            theme_mode: ThemeMode::ObsidianAurora,
+            theme_mode: ThemeMode::VisionGlass,
+            backdrop_status: BackdropStatus::AcrylicActive,
+            glass: GlassSettings::balanced().with_menu_expanded_frost(0.92),
+            dock: layout_preset.initial_dock_state(),
+            glass_panel_open: false,
+            cursor_norm: [-1.0, -1.0],
+            main_size: Size::new(1280.0, 820.0),
+            started_at: Instant::now(),
+            last_dock_tick: None,
             is_vi,
             active_tab: StudioTab::CaptureHud,
             windows: HashMap::new(),
@@ -555,12 +593,41 @@ impl MinCaptureApp {
         }
         tasks.push(app.spawn_refresh_system_report());
         tasks.push(app.spawn_refresh_broadcast_devices());
+        if app.settings.auto_check_updates {
+            if let Some(core) = app.core.clone() {
+                tasks.push(Task::perform(
+                    async move { check_for_native_updates(&core, false).await },
+                    Message::SilentUpdateCheckDone,
+                ));
+            }
+        }
 
         (app, Task::batch(tasks))
     }
 
     pub fn studio_theme(&self) -> StudioTheme {
-        StudioTheme::new(AppId::MinCapture, self.theme_mode, None)
+        StudioTheme::with_glass(
+            AppId::MinCapture,
+            self.theme_mode,
+            None,
+            self.backdrop_status,
+            self.glass,
+        )
+    }
+
+    fn sync_main_backdrop(&self) -> Task<Message> {
+        // Apply native DWM Acrylic/ClearGlass & Win32 WM_STYLECHANGING guard ONLY to
+        // `main_window_id`, NEVER touching Overlay, Pin, RecorderHud, or InputHud!
+        if let Some(id) = self.main_window_id {
+            apply_window_backdrop_for_window(
+                id,
+                self.theme_mode,
+                self.glass.blur_mode,
+                Message::BackdropApplied,
+            )
+        } else {
+            Task::none()
+        }
     }
 
     pub fn title(&self, id: window::Id) -> String {
@@ -612,16 +679,16 @@ impl MinCaptureApp {
             window::close_requests().map(Message::WindowCloseRequested),
             window::close_events().map(Message::WindowClosed),
             window::resize_events().map(|(id, sz)| Message::WindowResized(id, sz)),
-            iced::event::listen_with(|event, _status, _window| match event {
-                Event::Keyboard(keyboard::Event::ModifiersChanged(m)) => {
-                    Some(Message::ModifiersChanged(m))
-                }
-                Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
-                    Some(Message::KeyPressed(key, modifiers))
-                }
-                _ => None,
-            }),
+            if self.theme_mode == ThemeMode::OpticalLite {
+                iced::event::listen_with(listen_capture_events_lite)
+            } else {
+                iced::event::listen_with(listen_capture_events_full)
+            },
         ];
+
+        if self.dock.is_animating() {
+            subs.push(window::frames().map(Message::DockAnimTick));
+        }
 
         // 60 FPS Zero-JPEG Raw RGBA8 Broadcast Preview Frame Poller
         if self.active_tab == StudioTab::Broadcast
@@ -660,13 +727,14 @@ impl MinCaptureApp {
             position: window::Position::Centered,
             decorations: false,
             resizable: true,
-            transparent: false,
+            transparent: true,
             icon: load_window_icon(),
             exit_on_close_request: false,
             ..Default::default()
         };
         #[cfg(target_os = "windows")]
         {
+            settings.platform_specific.undecorated_shadow = true;
             settings.platform_specific.corner_preference =
                 window::settings::platform::CornerPreference::Round;
         }
@@ -1155,8 +1223,17 @@ impl MinCaptureApp {
     pub fn update(&mut self, msg: Message) -> Task<Message> {
         match msg {
             Message::Noop => Task::none(),
-            Message::WindowOpened(_id) => Task::none(),
+            Message::WindowOpened(id) => {
+                if self.main_window_id == Some(id) {
+                    self.sync_main_backdrop()
+                } else {
+                    Task::none()
+                }
+            }
             Message::WindowResized(id, sz) => {
+                if self.main_window_id == Some(id) {
+                    self.main_size = Size::new(sz.width.max(1.0), sz.height.max(1.0));
+                }
                 if let Some((ov_id, ref mut ov)) = self.overlay_window {
                     if ov_id == id {
                         ov.viewport_size = sz;
@@ -1293,8 +1370,68 @@ impl MinCaptureApp {
                 Task::none()
             }
 
+            Message::BackdropApplied(status) => {
+                self.backdrop_status = status;
+                Task::none()
+            }
             Message::CycleThemeMode => {
                 self.theme_mode = next_theme_mode(self.theme_mode);
+                self.sync_main_backdrop()
+            }
+            Message::SetThemeMode(mode) => {
+                self.theme_mode = mode;
+                self.sync_main_backdrop()
+            }
+            Message::ToggleGlassPanel => {
+                // Theme & Glass settings live exclusively inside Settings tab
+                self.glass_panel_open = false;
+                self.active_tab = StudioTab::Settings;
+                Task::none()
+            }
+            Message::ApplyGlassSettings(glass) => {
+                self.glass = glass;
+                self.sync_main_backdrop()
+            }
+            Message::SetBackdropFrost(v) => {
+                self.glass.backdrop_frost = v.clamp(0.0, 1.0);
+                Task::none()
+            }
+            Message::SetMenuExpandedFrost(v) => {
+                self.glass.menu_expanded_frost = v.clamp(0.65, 0.98);
+                Task::none()
+            }
+            Message::SetBackdropBlurMode(blur) => {
+                self.glass.blur_mode = blur;
+                self.sync_main_backdrop()
+            }
+            Message::DockHover(hovered) => {
+                self.dock.set_hovered(hovered);
+                self.last_dock_tick = None;
+                Task::none()
+            }
+            Message::ToggleDockPin => {
+                self.dock.toggle_pin();
+                self.last_dock_tick = None;
+                Task::none()
+            }
+            Message::DockAnimTick(now) => {
+                let dt = self
+                    .last_dock_tick
+                    .map(|prev| now.saturating_duration_since(prev).as_secs_f32())
+                    .unwrap_or(0.016);
+                self.last_dock_tick = Some(now);
+                self.dock.tick(dt);
+                if !self.dock.is_animating() {
+                    self.last_dock_tick = None;
+                }
+                Task::none()
+            }
+            Message::CursorMoved(win_id, pos) => {
+                if self.main_window_id == Some(win_id) {
+                    let w = self.main_size.width.max(1.0);
+                    let h = self.main_size.height.max(1.0);
+                    self.cursor_norm = [(pos[0] / w).clamp(0.0, 1.0), (pos[1] / h).clamp(0.0, 1.0)];
+                }
                 Task::none()
             }
             Message::ToggleLanguage => {
@@ -1667,6 +1804,20 @@ impl MinCaptureApp {
                         ),
                         Err(e) => self.push_toast(e, true),
                     }
+                }
+                Task::none()
+            }
+            Message::CopyCaptureImage(path) => {
+                match clipboard::copy_image_file_to_clipboard(&path) {
+                    Ok(()) => self.push_toast(
+                        if self.is_vi {
+                            "Đã sao chép ảnh vào Clipboard."
+                        } else {
+                            "Copied image to clipboard."
+                        },
+                        false,
+                    ),
+                    Err(e) => self.push_toast(e, true),
                 }
                 Task::none()
             }
@@ -2817,6 +2968,20 @@ impl MinCaptureApp {
                 self.push_toast(err, true);
                 Task::none()
             }
+            Message::SilentUpdateCheckDone(Ok(res)) => {
+                if res.available {
+                    let ver = res.latest_version.as_deref().unwrap_or("?");
+                    let msg = if self.is_vi {
+                        format!("Có bản cập nhật mới v{ver} — mở Cài đặt để nâng cấp (Ed25519)")
+                    } else {
+                        format!("Update v{ver} available — open Settings to install (Ed25519)")
+                    };
+                    self.update_check = Some(res);
+                    self.push_toast(msg, false);
+                }
+                Task::none()
+            }
+            Message::SilentUpdateCheckDone(Err(_)) => Task::none(),
             Message::InstallNativeUpdate => {
                 let Some(core) = self.core.clone() else {
                     return Task::none();
@@ -3171,16 +3336,16 @@ impl MinCaptureApp {
     }
 
     fn view_main_window(&self, t: StudioTheme) -> Element<'_, Message> {
-        let titlebar = unified_titlebar(TitlebarProps {
+        let header = spatial_header(TitlebarProps {
             theme: t,
             subtitle: if self.is_vi {
-                "Kính Lúp 8x · Chú thích Vector · Broadcast DX12 · PP-OCRv5 · Laser Cyan-Indigo"
+                "Spatial Bento · Kính lúp 8x · DX12"
             } else {
-                "8x Pixel Loupe · Vector Studio · DX12 Broadcast · PP-OCRv5 · Laser Cyan-Indigo"
+                "Spatial Bento · 8x Loupe · DX12"
             },
             version: concat!("v", env!("CARGO_PKG_VERSION")),
             is_vi: self.is_vi,
-            on_toggle_mode: Message::CycleThemeMode,
+            on_toggle_mode: None,
             on_toggle_lang: Message::ToggleLanguage,
             on_open_palette: Some(Message::ToggleCommandPalette),
             on_minimize: Some(Message::MinimizeMainWindow),
@@ -3189,77 +3354,66 @@ impl MinCaptureApp {
             on_drag: Some(Message::DragMainWindow),
         });
 
-        let tabs = [
-            (
-                StudioTab::CaptureHud,
-                if self.is_vi { "Chụp & Kính lúp" } else { "Capture HUD" },
-            ),
-            (
-                StudioTab::AnnotationStudio,
-                if self.is_vi { "Chú thích Studio" } else { "Annotation Studio" },
-            ),
-            (
-                StudioTab::OcrLab,
-                if self.is_vi { "OCR PP-OCRv5" } else { "Offline OCR" },
-            ),
-            (
-                StudioTab::Broadcast,
-                if self.is_vi { "Broadcast Studio" } else { "Broadcast DX12" },
-            ),
-            (
-                StudioTab::Library,
-                if self.is_vi { "Thư viện FTS5" } else { "FTS5 Library" },
-            ),
-            (
-                StudioTab::Settings,
-                if self.is_vi { "Cài đặt & Tải" } else { "Settings & Tools" },
-            ),
+        let dock_items = vec![
+            DockItem {
+                label: if self.is_vi { "Chụp & Kính lúp" } else { "Capture HUD" },
+                sublabel: Some("8x Pixel Loupe"),
+                monogram: "CP",
+                accent: t.accent_from,
+                active: self.active_tab == StudioTab::CaptureHud,
+                on_press: Message::SelectTab(StudioTab::CaptureHud),
+            },
+            DockItem {
+                label: if self.is_vi { "Chú thích Studio" } else { "Annotation" },
+                sublabel: Some("Vector & Blur"),
+                monogram: "AN",
+                accent: t.accent_to,
+                active: self.active_tab == StudioTab::AnnotationStudio,
+                on_press: Message::SelectTab(StudioTab::AnnotationStudio),
+            },
+            DockItem {
+                label: if self.is_vi { "OCR PP-OCRv5" } else { "Offline OCR" },
+                sublabel: Some("VI + Latin ONNX"),
+                monogram: "OC",
+                accent: t.accent_lobe3,
+                active: self.active_tab == StudioTab::OcrLab,
+                on_press: Message::SelectTab(StudioTab::OcrLab),
+            },
+            DockItem {
+                label: if self.is_vi { "Broadcast Studio" } else { "Broadcast DX12" },
+                sublabel: Some("RTMP · VCam"),
+                monogram: "BC",
+                accent: t.danger,
+                active: self.active_tab == StudioTab::Broadcast,
+                on_press: Message::SelectTab(StudioTab::Broadcast),
+            },
+            DockItem {
+                label: if self.is_vi { "Thư viện FTS5" } else { "FTS5 Library" },
+                sublabel: Some(if self.is_vi { "Kho ảnh & Video" } else { "Media Archive" }),
+                monogram: "LB",
+                accent: t.ok,
+                active: self.active_tab == StudioTab::Library,
+                on_press: Message::SelectTab(StudioTab::Library),
+            },
+            DockItem {
+                label: if self.is_vi { "Cài đặt & Tải" } else { "Settings" },
+                sublabel: Some(if self.is_vi { "Kính & Công cụ" } else { "Glass & Tools" }),
+                monogram: "ST",
+                accent: t.accent_text,
+                active: self.active_tab == StudioTab::Settings,
+                on_press: Message::SelectTab(StudioTab::Settings),
+            },
         ];
 
-        let mut rail_col = column![].spacing(6).padding(Padding::from([14, 10]));
-        for (tab, label) in tabs {
-            rail_col = rail_col.push(
-                button(text(label).font(UI_SEMIBOLD).size(12.5))
-                    .width(Length::Fill)
-                    .padding(Padding::from([10, 12]))
-                    .style(nav_pill_btn_style(t, self.active_tab == tab))
-                    .on_press(Message::SelectTab(tab)),
-            );
-        }
-
-        rail_col = rail_col
-            .push(Space::new().height(Length::Fill))
-            .push(
-                button(
-                    text(if self.is_vi {
-                        "◫ Chụp vùng ngay"
-                    } else {
-                        "◫ Quick Region"
-                    })
-                    .font(UI_SEMIBOLD)
-                    .size(11.5),
-                )
-                .width(Length::Fill)
-                .padding(Padding::from([9, 10]))
-                .style(primary_btn_style(t))
-                .on_press(Message::StartOverlay("region".into())),
-            )
-            .push(
-                button(
-                    text(if self.is_vi { "✕ Thoát hẳn" } else { "✕ Quit App" })
-                        .font(UI_MEDIUM)
-                        .size(11.0),
-                )
-                .width(Length::Fill)
-                .padding(Padding::from([7, 10]))
-                .style(ghost_btn_style(t, false, 9.0))
-                .on_press(Message::QuitApp),
-            );
-
-        let left_rail = container(rail_col)
-            .width(Length::Fixed(188.0))
-            .height(Length::Fill)
-            .style(rail_style(t));
+        let left_dock = left_floating_dock(
+            t,
+            self.dock,
+            dock_items,
+            self.is_vi,
+            Message::DockHover(true),
+            Message::DockHover(false),
+            Message::ToggleDockPin,
+        );
 
         let body: Element<'_, Message> = match self.active_tab {
             StudioTab::CaptureHud => self.view_capture_hud(t),
@@ -3280,82 +3434,119 @@ impl MinCaptureApp {
             StudioTab::Settings => self.view_settings(t),
         };
 
-        let status_label = if self.broadcast_status.recording || self.recorder_state.status == "recording"
-        {
-            "● REC LIVE"
+        let is_recording =
+            self.broadcast_status.recording || self.recorder_state.status == "recording";
+        let status_label = if is_recording {
+            "● REC"
         } else if self.input_hud_enabled {
-            "◎ INPUT HUD ON"
+            "◎ HUD"
         } else {
-            "DX12 + TRAY READY"
+            "DX12"
         };
 
-        let footer = row![
-            crafted_by_badge(t, self.is_vi),
-            Space::new().width(Length::Fill),
-            container(
-                row![
-                    text(status_label)
-                        .font(MONO_BOLD)
-                        .size(10.5)
-                        .color(
-                            if self.broadcast_status.recording
-                                || self.recorder_state.status == "recording"
-                            {
-                                t.danger_text
-                            } else {
-                                t.accent_text
-                            }
-                        ),
-                    text("·").color(t.text_muted),
-                    text(format!("{} Pins", self.pin_windows.len()))
-                        .font(MONO_MEDIUM)
-                        .size(10.5)
-                        .color(t.text_secondary),
-                    text("·").color(t.text_muted),
-                    text(format!("{} FTS5", self.library_stats.total_items))
-                        .font(MONO_MEDIUM)
-                        .size(10.5)
-                        .color(t.text_secondary),
-                ]
-                .spacing(8)
-                .align_y(Alignment::Center),
-            )
-            .padding(Padding::from([6, 14]))
-            .style(glass_ornament_style(t)),
-        ]
-        .align_y(Alignment::Center)
-        .padding(Padding::from([8, 20]));
-
-        let right_pane = column![
-            scrollable(
-                container(body)
-                    .padding(Padding::from([16, 20]))
-                    .width(Length::Fill),
-            )
-            .height(Length::Fill)
-            .style(glass_scrollable_style(t)),
-            footer,
-        ]
-        .width(Length::Fill)
-        .height(Length::Fill);
-
-        let shell = container(
-            column![
-                titlebar,
-                row![left_rail, right_pane].height(Length::Fill),
+        let status_pill = container(
+            row![
+                text(status_label)
+                    .font(MONO_BOLD)
+                    .size(10.0)
+                    .color(if is_recording {
+                        t.danger_text
+                    } else {
+                        t.accent_text
+                    }),
+                text(format!(
+                    "· {} Pins · {} FTS5",
+                    self.pin_windows.len(),
+                    self.library_stats.total_items
+                ))
+                .font(MONO_MEDIUM)
+                .size(10.0)
+                .color(t.text_secondary),
             ]
-            .height(Length::Fill),
+            .spacing(5)
+            .align_y(Alignment::Center),
         )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(window_shell_style(t));
+        .padding(Padding::from([4, 10]))
+        .style(badge_pill_style(
+            if is_recording {
+                t.danger_bg
+            } else {
+                t.surface_inset
+            },
+            if is_recording {
+                t.danger
+            } else {
+                t.border_hairline
+            },
+            t.text_secondary,
+        ));
 
-        let mut layers: Vec<Element<'_, Message>> = vec![aurora_backdrop(t), shell.into()];
+        // ThemeMode & Glass Clarity controls live exclusively inside Settings tab
+        let mut bottom_row = row![
+            button(
+                text(if self.is_vi { "◫ Chụp vùng" } else { "◫ Quick Region" })
+                    .font(UI_SEMIBOLD)
+                    .size(11.0),
+            )
+            .padding(Padding::from([5, 13]))
+            .style(primary_btn_style(t))
+            .on_press(Message::StartOverlay("region".into())),
+            status_pill,
+        ]
+        .spacing(7)
+        .align_y(Alignment::Center);
 
-        // Ctrl+K Command Palette Modal
-        if self.palette_open {
-            layers.push(self.view_command_palette(t));
+        if let Some(ref uc) = self.update_check {
+            if uc.available {
+                let ver_tag = format!("↑ v{}", uc.latest_version.as_deref().unwrap_or("?"));
+                bottom_row = bottom_row.push(
+                    button(text(ver_tag).font(MONO_BOLD).size(10.0))
+                        .padding(Padding::from([4, 9]))
+                        .style(ghost_btn_style(t, true, 999.0))
+                        .on_press(Message::SelectTab(StudioTab::Settings)),
+                );
+            }
         }
+
+        let bottom_row = bottom_row
+            .push(v_divider(t, 18.0))
+            .push(
+                button(
+                    text(if self.is_vi { "Thoát" } else { "Quit" })
+                        .font(UI_MEDIUM)
+                        .size(10.0),
+                )
+                .padding(Padding::from([4, 9]))
+                .style(ghost_btn_style(t, false, 999.0))
+                .on_press(Message::QuitApp),
+            );
+
+        let main_content = scrollable(
+            container(body)
+                .padding(Padding::from([8, 4]))
+                .width(Length::Fill),
+        )
+        .height(Length::Fill)
+        .style(glass_scrollable_style(t))
+        .into();
+
+        let shell = spatial_shell(SpatialShellProps {
+            theme: t,
+            time_sec: self.started_at.elapsed().as_secs_f32(),
+            cursor_norm: self.cursor_norm,
+            dock_state: self.dock,
+            header,
+            left_dock,
+            main_content,
+            bottom_dock: Some(bottom_action_dock(t, bottom_row)),
+            modal_overlay: if self.palette_open {
+                Some(self.view_command_palette(t))
+            } else {
+                None
+            },
+        });
+
+        let mut layers: Vec<Element<'_, Message>> = vec![shell];
 
         // Floating Toast
         if let Some((msg, is_err)) = &self.toast {
@@ -3531,223 +3722,350 @@ impl MinCaptureApp {
     }
 
     // ========================================================================
-    // Tab 1: Capture HUD + 8x Pixel Loupe + Quick Recorder
+    // Tab 1: Option 1 — Spatial Bento Capture Dashboard
     // ========================================================================
 
-    fn view_capture_hud(&self, t: StudioTheme) -> Element<'_, Message> {
-        let primary_actions = row![
-            button(
-                text(if self.is_vi {
-                    "◫ Chụp vùng & Kính lúp 8x"
-                } else {
-                    "◫ Region Overlay (8x Loupe)"
-                })
-                .font(UI_SEMIBOLD)
-                .size(12.5),
-            )
-            .padding(Padding::from([10, 16]))
-            .style(primary_btn_style(t))
-            .on_press(Message::StartOverlay("region".into())),
-            button(
-                text(if self.is_vi { "↕ Chụp cuộn dài" } else { "↕ Scrolling Capture" })
-                    .font(UI_SEMIBOLD)
-                    .size(12.0),
-            )
-            .padding(Padding::from([10, 14]))
-            .style(ghost_btn_style(t, true, 10.0))
-            .on_press(Message::StartOverlay("scroll".into())),
-            button(
-                text(if self.is_vi { "Aa Quét OCR vùng" } else { "Aa Region OCR" })
-                    .font(UI_SEMIBOLD)
-                    .size(12.0),
-            )
-            .padding(Padding::from([10, 14]))
-            .style(ghost_btn_style(t, false, 10.0))
-            .on_press(Message::StartOverlay("ocr".into())),
-            button(
-                text(if self.is_vi { "◎ Soi màu OKLCH" } else { "◎ Color Picker" })
-                    .font(UI_SEMIBOLD)
-                    .size(12.0),
-            )
-            .padding(Padding::from([10, 14]))
-            .style(ghost_btn_style(t, false, 10.0))
-            .on_press(Message::StartOverlay("color".into())),
-            button(
-                text(if self.is_vi { "📌 Ghim ảnh nổi" } else { "📌 Pin Latest" })
-                    .font(UI_SEMIBOLD)
-                    .size(12.0),
-            )
-            .padding(Padding::from([10, 14]))
-            .style(ghost_btn_style(t, !self.pin_windows.is_empty(), 10.0))
-            .on_press(Message::PinLatestCapture),
-        ]
-        .spacing(8)
-        .align_y(Alignment::Center);
+    fn effective_save_dir(&self) -> String {
+        if !self.settings.save_dir.trim().is_empty() {
+            self.settings.save_dir.clone()
+        } else if let Some(ref core) = self.core {
+            core.current_save_dir().display().to_string()
+        } else {
+            "Pictures/MinCapture".into()
+        }
+    }
 
+    fn view_capture_hud(&self, t: StudioTheme) -> Element<'_, Message> {
         let rec_active =
             self.recorder_state.status == "recording" || self.recorder_state.status == "paused";
-        let mut secondary_actions = row![
+
+        // 1. Top 4 Quick-Launch Capture Bento Tiles (20px corners, Laser Cyan-Indigo icon badges, JetBrains Mono keycaps)
+        let region_tile = bento_capture_tile(
+            t,
+            "◫",
+            if self.is_vi {
+                "Chụp vùng".into()
+            } else {
+                "Region Capture".into()
+            },
+            if self.is_vi {
+                "Kính lúp 8x & Tự bắt".into()
+            } else {
+                "8x Loupe & Smart Snap".into()
+            },
+            &self.settings.hotkeys.capture_region,
+            t.accent_from,
+            true,
+            Message::StartOverlay("region".into()),
+        );
+
+        let window_tile = bento_capture_tile(
+            t,
+            "▣",
+            if self.is_vi {
+                "Chụp cửa sổ".into()
+            } else {
+                "Window Capture".into()
+            },
+            if self.is_vi {
+                "Nhấn đơn bắt khung cửa sổ".into()
+            } else {
+                "Single-Click Window Snap".into()
+            },
+            "Win Snap",
+            t.accent_to,
+            false,
+            Message::StartOverlay("window".into()),
+        );
+
+        let record_tile = bento_capture_tile(
+            t,
+            if rec_active { "■" } else { "●" },
+            if rec_active {
+                format!(
+                    "{} ({})",
+                    if self.is_vi { "Dừng quay" } else { "Stop Rec" },
+                    format_elapsed_mmss(self.recorder_state.elapsed_ms)
+                )
+            } else if self.is_vi {
+                "Quay màn hình".into()
+            } else {
+                "Screen Record".into()
+            },
+            if rec_active {
+                if self.is_vi {
+                    "Đang ghi DXGI 60 FPS".into()
+                } else {
+                    "Recording DXGI 60 FPS".into()
+                }
+            } else {
+                format!(
+                    "{} FPS · {}",
+                    self.settings.recorder.fps,
+                    self.settings.recorder.format.to_uppercase()
+                )
+            },
+            &self.settings.hotkeys.record_toggle,
+            if rec_active { t.danger } else { t.accent_lobe3 },
+            rec_active,
+            if rec_active {
+                Message::ToggleQuickRecord
+            } else {
+                Message::StartOverlay("record".into())
+            },
+        );
+
+        let scroll_tile = bento_capture_tile(
+            t,
+            "↕",
+            if self.is_vi {
+                "Chụp cuộn dài".into()
+            } else {
+                "Scrolling Capture".into()
+            },
+            if self.is_vi {
+                "Tự cuộn & ghép trang dài".into()
+            } else {
+                "Auto-Stitch Long Page".into()
+            },
+            &self.settings.hotkeys.capture_scroll,
+            t.accent_from,
+            self.scroll_status.is_some(),
+            Message::StartOverlay("scroll".into()),
+        );
+
+        let top_bento_tiles = row![region_tile, window_tile, record_tile, scroll_tile]
+            .spacing(12)
+            .width(Length::Fill);
+
+        // 2. Compact Utility & Multi-Monitor Bento Strip (100% Quick-Tool Parity)
+        let mut utility_row = row![
             button(
                 text(if self.capture_busy {
                     "..."
                 } else if self.is_vi {
-                    "Toàn màn hình (DXGI)"
+                    "⊞ Toàn màn hình"
                 } else {
-                    "Capture Fullscreen"
-                })
-                .font(UI_MEDIUM)
-                .size(11.5),
-            )
-            .padding(Padding::from([8, 12]))
-            .style(ghost_btn_style(t, false, 9.0))
-            .on_press(Message::CaptureFullscreen),
-            button(
-                text(if rec_active {
-                    format!(
-                        "■ {} ({})",
-                        if self.is_vi { "Dừng quay" } else { "Stop Rec" },
-                        format_elapsed_mmss(self.recorder_state.elapsed_ms)
-                    )
-                } else if self.is_vi {
-                    "● Quay vùng màn hình".into()
-                } else {
-                    "● Record Region".into()
+                    "⊞ Fullscreen"
                 })
                 .font(UI_SEMIBOLD)
-                .size(11.5),
+                .size(11.0),
             )
-            .padding(Padding::from([8, 12]))
-            .style(ghost_btn_style(t, rec_active, 9.0))
-            .on_press(if rec_active {
-                Message::ToggleQuickRecord
-            } else {
-                Message::StartOverlay("record".into())
-            }),
+            .padding(Padding::from([6, 11]))
+            .style(ghost_btn_style(t, false, 999.0))
+            .on_press(Message::CaptureFullscreen),
+            button(
+                text(if self.is_vi { "Aa OCR vùng" } else { "Aa Region OCR" })
+                    .font(UI_SEMIBOLD)
+                    .size(11.0),
+            )
+            .padding(Padding::from([6, 11]))
+            .style(ghost_btn_style(t, false, 999.0))
+            .on_press(Message::StartOverlay("ocr".into())),
+            button(
+                text(if self.is_vi { "◎ Soi màu 8x" } else { "◎ Color 8x" })
+                    .font(UI_SEMIBOLD)
+                    .size(11.0),
+            )
+            .padding(Padding::from([6, 11]))
+            .style(ghost_btn_style(t, false, 999.0))
+            .on_press(Message::StartOverlay("color".into())),
+            button(
+                text(if self.is_vi { "📌 Ghim nổi" } else { "📌 Pin Last" })
+                    .font(UI_SEMIBOLD)
+                    .size(11.0),
+            )
+            .padding(Padding::from([6, 11]))
+            .style(ghost_btn_style(t, !self.pin_windows.is_empty(), 999.0))
+            .on_press(Message::PinLatestCapture),
+            v_divider(t, 18.0),
             button(
                 text(if self.input_hud_enabled {
                     "◎ Input HUD: ON"
                 } else {
-                    "◎ Input HUD (Click/Key)"
+                    "◎ Input HUD"
                 })
                 .font(MONO_MEDIUM)
-                .size(11.0),
+                .size(10.5),
             )
-            .padding(Padding::from([8, 12]))
-            .style(ghost_btn_style(t, self.input_hud_enabled, 9.0))
+            .padding(Padding::from([6, 10]))
+            .style(ghost_btn_style(t, self.input_hud_enabled, 999.0))
             .on_press(Message::ToggleInputHud),
             button(
-                text(format!("Delay: {}s", self.settings.delay_seconds))
+                text(format!("Delay {}s", self.settings.delay_seconds))
                     .font(MONO_MEDIUM)
-                    .size(11.0),
+                    .size(10.5),
             )
-            .padding(Padding::from([8, 10]))
-            .style(ghost_btn_style(t, self.settings.delay_seconds > 0, 9.0))
+            .padding(Padding::from([6, 10]))
+            .style(ghost_btn_style(t, self.settings.delay_seconds > 0, 999.0))
             .on_press(Message::CycleCaptureDelay),
         ]
-        .spacing(8)
+        .spacing(6)
         .align_y(Alignment::Center);
 
-        for mon in &self.monitors {
-            secondary_actions = secondary_actions.push(
-                button(
-                    text(format!("{} ({}×{})", mon.name, mon.width, mon.height))
-                        .font(MONO_MEDIUM)
-                        .size(10.5),
-                )
-                .padding(Padding::from([8, 10]))
-                .style(ghost_btn_style(t, mon.is_primary, 9.0))
-                .on_press(Message::CaptureMonitor(mon.id)),
-            );
+        if !self.monitors.is_empty() {
+            utility_row = utility_row.push(Space::new().width(Length::Fill));
+            for mon in self.monitors.iter().take(3) {
+                utility_row = utility_row.push(
+                    button(
+                        text(format!("{} ({}×{})", mon.name, mon.width, mon.height))
+                            .font(MONO_MEDIUM)
+                            .size(10.0),
+                    )
+                    .padding(Padding::from([5, 9]))
+                    .style(ghost_btn_style(t, mon.is_primary, 999.0))
+                    .on_press(Message::CaptureMonitor(mon.id)),
+                );
+            }
         }
 
-        let mut hud_col = column![
-            section_heading(
-                t,
-                if self.is_vi {
-                    "PRECISION FLOATING HUD — CHỤP ĐA CỬA SỔ · CUỘN · QUAY 60 FPS"
-                } else {
-                    "PRECISION FLOATING HUD — OVERLAY · SCROLL · PIN · RECORD 60 FPS"
-                },
-            ),
-            primary_actions,
-            secondary_actions,
-        ]
-        .spacing(10);
-
+        let mut utility_col = column![utility_row].spacing(6).width(Length::Fill);
         if let Some(ref st) = self.scroll_status {
-            hud_col = hud_col.push(
+            utility_col = utility_col.push(
                 text(st)
                     .font(MONO_BOLD)
-                    .size(11.5)
+                    .size(11.0)
                     .color(t.accent_text),
             );
         }
+        let utility_strip = bento_tile(t, 10, utility_col);
 
-        let hud_dock = container(hud_col)
-            .width(Length::Fill)
-            .padding(16)
-            .style(glass_elevated_style(t));
-
-        // 8x Pixel Loupe + OKLCH Readout
-        let loupe_card = container(
-            row![
-                pixel_loupe_canvas(t, self.loupe_patch.clone(), 9, 0.36, 132.0),
-                column![
-                    text("8X PIXEL LOUPE · OKLCH INSPECTOR")
-                        .font(MONO_BOLD)
+        // 3. Middle Signature Bento Row: 8x Pixel Loupe & OKLCH Sampler + Live Capture & Broadcast Status Telemetry
+        let loupe_body: Element<'_, Message> = if let Some(col) = &self.center_color {
+            column![
+                container(
+                    column![
+                        row![
+                            text("HEX:")
+                                .font(MONO_MEDIUM)
+                                .size(11.0)
+                                .color(t.text_muted),
+                            text(&col.hex)
+                                .font(MONO_BOLD)
+                                .size(14.0)
+                                .color(t.accent_text),
+                            text("·")
+                                .font(MONO_MEDIUM)
+                                .size(11.0)
+                                .color(t.text_muted),
+                            text(&col.rgb)
+                                .font(MONO_MEDIUM)
+                                .size(11.0)
+                                .color(t.text_primary),
+                        ]
+                        .spacing(6)
+                        .align_y(Alignment::Center),
+                        text(format!("{} · {}", col.oklch, col.hsl))
+                            .font(MONO_MEDIUM)
+                            .size(10.5)
+                            .color(t.text_secondary),
+                    ]
+                    .spacing(4),
+                )
+                .width(Length::Fill)
+                .padding(Padding::from([9, 12]))
+                .style(inset_box_style(t)),
+                row![
+                    button(text("Copy HEX").font(UI_SEMIBOLD).size(11.0))
+                        .padding(Padding::from([6, 12]))
+                        .style(primary_btn_style(t))
+                        .on_press(Message::CopyColorHex(col.hex.clone())),
+                    button(text("Copy OKLCH").font(UI_SEMIBOLD).size(11.0))
+                        .padding(Padding::from([6, 11]))
+                        .style(ghost_btn_style(t, true, 999.0))
+                        .on_press(Message::CopyColorHex(col.oklch.clone())),
+                    button(
+                        text(if self.is_vi { "Soi màu mới" } else { "Sample Pixel" })
+                            .font(UI_MEDIUM)
+                            .size(11.0),
+                    )
+                    .padding(Padding::from([6, 11]))
+                    .style(ghost_btn_style(t, false, 999.0))
+                    .on_press(Message::StartOverlay("color".into())),
+                ]
+                .spacing(6),
+            ]
+            .spacing(8)
+            .into()
+        } else {
+            column![
+                container(
+                    column![
+                        text("HEX: #22D3EE · RGB(34, 211, 238)")
+                            .font(MONO_MEDIUM)
+                            .size(11.5)
+                            .color(t.accent_text),
+                        text(if self.is_vi {
+                            "OKLCH(0.81 0.14 205) · Sẵn sàng bắt khung cửa sổ & soi màu 8x"
+                        } else {
+                            "OKLCH(0.81 0.14 205) · Ready for 8x loupe & auto window snapping"
+                        })
+                        .font(MONO_MEDIUM)
                         .size(10.5)
+                        .color(t.text_secondary),
+                    ]
+                    .spacing(4),
+                )
+                .width(Length::Fill)
+                .padding(Padding::from([9, 12]))
+                .style(inset_box_style(t)),
+                row![
+                    button(
+                        text(if self.is_vi {
+                            "◫ Mở Region HUD"
+                        } else {
+                            "◫ Start Region HUD"
+                        })
+                        .font(UI_SEMIBOLD)
+                        .size(11.5),
+                    )
+                    .padding(Padding::from([7, 14]))
+                    .style(primary_btn_style(t))
+                    .on_press(Message::StartOverlay("region".into())),
+                    button(
+                        text(if self.is_vi { "Quay 60fps" } else { "Record 60fps" })
+                            .font(UI_MEDIUM)
+                            .size(11.5),
+                    )
+                    .padding(Padding::from([7, 13]))
+                    .style(ghost_btn_style(t, false, 999.0))
+                    .on_press(Message::StartOverlay("record".into())),
+                ]
+                .spacing(8),
+            ]
+            .spacing(8)
+            .into()
+        };
+
+        let mut loupe_col = column![
+            row![
+                container(pixel_loupe_canvas(t, self.loupe_patch.clone(), 9, 0.36, 120.0))
+                    .padding(5)
+                    .style(inset_box_style(t)),
+                column![
+                    text("8× PIXEL LOUPE & OKLCH SAMPLER")
+                        .font(MONO_BOLD)
+                        .size(10.0)
                         .color(t.accent_text),
-                    if let Some(col) = &self.center_color {
-                        Element::from(
-                            column![
-                                text(&col.hex)
-                                    .font(DISPLAY_SEMIBOLD)
-                                    .size(20.0)
-                                    .color(t.text_primary),
-                                text(&col.oklch)
-                                    .font(MONO_MEDIUM)
-                                    .size(12.0)
-                                    .color(t.accent_text),
-                                text(format!("{} · {}", col.rgb, col.hsl))
-                                    .font(MONO_MEDIUM)
-                                    .size(11.0)
-                                    .color(t.text_muted),
-                                row![
-                                    button(text("Copy HEX").font(UI_SEMIBOLD).size(11.0))
-                                        .padding(Padding::from([5, 10]))
-                                        .style(ghost_btn_style(t, true, 8.0))
-                                        .on_press(Message::CopyColorHex(col.hex.clone())),
-                                    button(text("Copy OKLCH").font(UI_SEMIBOLD).size(11.0))
-                                        .padding(Padding::from([5, 10]))
-                                        .style(ghost_btn_style(t, false, 8.0))
-                                        .on_press(Message::CopyColorHex(col.oklch.clone())),
-                                ]
-                                .spacing(6),
-                            ]
-                            .spacing(5),
-                        )
+                    text(if self.is_vi {
+                        "Bắt điểm ảnh chuẩn xác"
                     } else {
-                        Element::from(
-                            text(if self.is_vi {
-                                "Nhấn “Chụp vùng & Kính lúp 8x” (Ctrl+Shift+A) để bắt khung cửa sổ tự động, vẽ chú thích trực tiếp hoặc soi màu OKLCH thời gian thực."
-                            } else {
-                                "Press “Region Overlay” (Ctrl+Shift+A) for real-time 8x magnifier, auto window snapping, and inline vector annotation."
-                            })
-                            .font(UI_REGULAR)
-                            .size(12.5)
-                            .color(t.text_muted),
-                        )
-                    },
+                        "Pixel-Exact Snapping"
+                    })
+                    .font(DISPLAY_SEMIBOLD)
+                    .size(16.5)
+                    .color(t.text_primary),
+                    loupe_body,
                     if let Some(qr) = &self.qr_decoded {
                         Element::from(
                             row![
                                 text(format!("QR: {qr}"))
                                     .font(MONO_MEDIUM)
-                                    .size(11.5)
+                                    .size(11.0)
                                     .color(t.ok_text),
-                                button(text("Copy QR").size(11.0))
-                                    .padding(Padding::from([4, 10]))
-                                    .style(ghost_btn_style(t, false, 8.0))
+                                button(text("Copy QR").size(10.5))
+                                    .padding(Padding::from([3, 9]))
+                                    .style(ghost_btn_style(t, false, 999.0))
                                     .on_press(Message::CopyText(qr.clone())),
                             ]
                             .spacing(8)
@@ -3760,73 +4078,708 @@ impl MinCaptureApp {
                 .spacing(6)
                 .width(Length::Fill),
             ]
-            .spacing(16)
+            .spacing(14)
             .align_y(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding(16)
-        .style(glass_card_style(t));
+        ]
+        .spacing(12);
 
-        let preview_card: Element<'_, Message> = if let Some(handle) = &self.latest_preview {
-            container(
-                column![
-                    row![
-                        section_heading(
-                            t,
-                            if self.is_vi {
-                                "BẢN XEM TRƯỚC MỚI NHẤT"
+        if let Some(handle) = &self.latest_preview {
+            loupe_col = loupe_col.push(
+                container(
+                    column![
+                        row![
+                            text(if self.is_vi {
+                                "ẢNH CHỤP MỚI NHẤT"
                             } else {
                                 "LATEST CAPTURE PREVIEW"
-                            },
-                        ),
+                            })
+                            .font(MONO_BOLD)
+                            .size(10.0)
+                            .color(t.accent_text),
+                            Space::new().width(Length::Fill),
+                            button(
+                                text(if self.is_vi { "Mở Studio" } else { "Studio" })
+                                    .font(UI_SEMIBOLD)
+                                    .size(10.5),
+                            )
+                            .padding(Padding::from([4, 10]))
+                            .style(ghost_btn_style(t, true, 8.0))
+                            .on_press(Message::OpenLatestInStudio),
+                            button(text(if self.is_vi { "Ghim" } else { "Pin" }).size(10.5))
+                                .padding(Padding::from([4, 10]))
+                                .style(ghost_btn_style(t, false, 8.0))
+                                .on_press(Message::PinLatestCapture),
+                            button(text(if self.is_vi { "Chép" } else { "Copy" }).size(10.5))
+                                .padding(Padding::from([4, 10]))
+                                .style(ghost_btn_style(t, false, 8.0))
+                                .on_press(Message::CopyLatestImage),
+                            button(text("PP-OCRv5").font(MONO_BOLD).size(10.0))
+                                .padding(Padding::from([4, 10]))
+                                .style(primary_btn_style(t))
+                                .on_press(Message::RunOcrOnLatest),
+                        ]
+                        .spacing(5)
+                        .align_y(Alignment::Center),
+                        iced_image(handle.clone())
+                            .width(Length::Fill)
+                            .height(Length::Fixed(185.0)),
+                    ]
+                    .spacing(8),
+                )
+                .width(Length::Fill)
+                .padding(10)
+                .style(inset_box_style(t)),
+            );
+        }
+
+        let loupe_bento = container(loupe_col)
+            .width(Length::FillPortion(6))
+            .padding(16)
+            .style(bento_card_style(t));
+
+        // Right Middle Bento Tile: Live Capture & Broadcast Status Telemetry (Encoder / FPS / Resolution / Save Path + Audio DSP)
+        let encoder_label = {
+            let proj_enc = self.broadcast_project.output.encoder.as_str();
+            if proj_enc != "auto" {
+                proj_enc.to_uppercase()
+            } else if let Some(ref rep) = self.sys_report {
+                if !rep.recommended_encoder.trim().is_empty() {
+                    format!("AUTO · {}", rep.recommended_encoder.to_uppercase())
+                } else {
+                    "AUTO · DX12".into()
+                }
+            } else {
+                format!("AUTO · {}", self.settings.recorder.encoder.to_uppercase())
+            }
+        };
+
+        let fps_label = if self.broadcast_status.preview_active || self.broadcast_status.recording {
+            format!(
+                "{:.1} / {} FPS",
+                self.broadcast_status.fps_actual,
+                self.broadcast_status
+                    .fps_target
+                    .max(self.broadcast_project.fps)
+            )
+        } else {
+            format!("{} FPS · READY", self.broadcast_project.fps)
+        };
+
+        let res_label = if let Some(mon) = self.monitors.iter().find(|m| m.is_primary).or_else(|| self.monitors.first()) {
+            format!(
+                "{}×{} (Mon {}×{})",
+                self.broadcast_project.canvas_width,
+                self.broadcast_project.canvas_height,
+                mon.width,
+                mon.height
+            )
+        } else {
+            format!(
+                "{}×{}",
+                self.broadcast_project.canvas_width, self.broadcast_project.canvas_height
+            )
+        };
+
+        let full_save_dir = self.effective_save_dir();
+        let save_dir_short = shorten_path_tail(&full_save_dir, 30);
+
+        let vcam_ready = self
+            .broadcast_ui
+            .vcam_driver
+            .as_ref()
+            .map(|v| v.registered)
+            .or_else(|| self.sys_report.as_ref().map(|r| r.vcam_registered))
+            .unwrap_or(false);
+        let dx12_ready = self
+            .sys_report
+            .as_ref()
+            .map(|r| r.dx12_runtime_ready)
+            .unwrap_or(true);
+        let status_badge_txt = if self.broadcast_status.recording || rec_active {
+            "● LIVE RECORDING"
+        } else if self.broadcast_status.streaming {
+            "◉ RTMP ON AIR"
+        } else if dx12_ready && vcam_ready {
+            "DX12 + VCam READY"
+        } else if dx12_ready {
+            "DX12 PIPELINE READY"
+        } else {
+            "CPU FALLBACK"
+        };
+        let badge_live = self.broadcast_status.recording || rec_active || self.broadcast_status.streaming;
+
+        let telemetry_grid = column![
+            row![
+                bento_telemetry_cell(
+                    t,
+                    if self.is_vi { "BỘ MÃ HÓA" } else { "ENCODER" },
+                    encoder_label,
+                    t.accent_text,
+                ),
+                bento_telemetry_cell(
+                    t,
+                    "FPS",
+                    fps_label,
+                    if badge_live { t.danger_text } else { t.ok_text },
+                ),
+            ]
+            .spacing(8),
+            row![
+                bento_telemetry_cell(
+                    t,
+                    if self.is_vi { "ĐỘ PHÂN GIẢI" } else { "RESOLUTION" },
+                    res_label,
+                    t.text_primary,
+                ),
+                container(
+                    row![
+                        column![
+                            text(if self.is_vi { "THƯ MỤC LƯU" } else { "SAVE PATH" })
+                                .font(MONO_BOLD)
+                                .size(9.0)
+                                .color(t.text_muted),
+                            text(save_dir_short)
+                                .font(MONO_MEDIUM)
+                                .size(11.0)
+                                .color(t.text_secondary),
+                        ]
+                        .spacing(2)
+                        .width(Length::Fill),
+                        button(text("📂").size(11.0))
+                            .padding(Padding::from([4, 7]))
+                            .style(ghost_btn_style(t, false, 8.0))
+                            .on_press(Message::RevealInExplorer(full_save_dir)),
+                    ]
+                    .spacing(4)
+                    .align_y(Alignment::Center),
+                )
+                .width(Length::FillPortion(1))
+                .padding(Padding::from([8, 10]))
+                .style(inset_box_style(t)),
+            ]
+            .spacing(8),
+        ]
+        .spacing(8);
+
+        // Compact 4-Track Audio DSP Live Mixer inside Status Bento Tile (echoing reference image)
+        let mut dsp_rows = column![
+            row![
+                text("BROADCAST DX12 · 4-TRACK AUDIO DSP")
+                    .font(MONO_BOLD)
+                    .size(9.5)
+                    .color(t.text_muted),
+                Space::new().width(Length::Fill),
+                container(text("48 kHz").font(MONO_BOLD).size(9.5).color(t.accent_text))
+                    .padding(Padding::from([2, 7]))
+                    .style(badge_pill_style(t.accent_soft, t.accent_border, t.accent_text)),
+            ]
+            .align_y(Alignment::Center),
+        ]
+        .spacing(6);
+
+        for ch in self.broadcast_project.audio_channels.iter().take(4) {
+            let meter = self.meters.iter().find(|m| m.channel_id == ch.id);
+            let peak_db = meter
+                .map(|m| m.peak_left_db.max(m.peak_right_db))
+                .unwrap_or(if ch.muted { -60.0 } else { -24.0 + ch.gain_db * 0.4 });
+            let norm = if ch.muted {
+                0.0
+            } else {
+                ((peak_db + 60.0) / 60.0).clamp(0.06, 1.0)
+            };
+            let ch_label = if ch.dsp.rnnoise_enabled {
+                format!("{} · RNNoise", ch.name)
+            } else {
+                ch.name.clone()
+            };
+            let db_label = if ch.muted {
+                "MUTED".to_string()
+            } else {
+                format!("{:.1} dB", peak_db)
+            };
+            dsp_rows = dsp_rows.push(
+                column![
+                    row![
+                        text(ch_label)
+                            .font(UI_MEDIUM)
+                            .size(10.5)
+                            .color(if ch.muted { t.text_muted } else { t.text_secondary }),
                         Space::new().width(Length::Fill),
+                        text(db_label)
+                            .font(MONO_MEDIUM)
+                            .size(10.0)
+                            .color(if ch.muted { t.danger_text } else { t.accent_text }),
+                    ]
+                    .align_y(Alignment::Center),
+                    progress_bar(0.0..=1.0, norm)
+                        .girth(5)
+                        .style(glass_progress_style(t)),
+                ]
+                .spacing(3),
+            );
+        }
+
+        let telemetry_bento = container(
+            column![
+                row![
+                    column![
+                        text(if self.is_vi {
+                            "TRẠNG THÁI GHI HÌNH & PHÁT SÓNG"
+                        } else {
+                            "LIVE CAPTURE & BROADCAST STATUS"
+                        })
+                        .font(MONO_BOLD)
+                        .size(9.5)
+                        .color(t.accent_text),
+                        text(if self.is_vi {
+                            "Đo lường DX12 & Bộ trộn DSP"
+                        } else {
+                            "DX12 Telemetry & DSP Mixer"
+                        })
+                        .font(DISPLAY_SEMIBOLD)
+                        .size(15.5)
+                        .color(t.text_primary),
+                    ]
+                    .spacing(2),
+                    Space::new().width(Length::Fill),
+                    container(
+                        text(status_badge_txt)
+                            .font(MONO_BOLD)
+                            .size(9.5)
+                            .color(if badge_live { t.danger_text } else { t.ok_text }),
+                    )
+                    .padding(Padding::from([3, 9]))
+                    .style(badge_pill_style(
+                        if badge_live { t.danger_bg } else { t.ok_bg },
+                        if badge_live { t.danger } else { t.ok },
+                        if badge_live { t.danger_text } else { t.ok_text },
+                    )),
+                ]
+                .align_y(Alignment::Center),
+                telemetry_grid,
+                container(dsp_rows)
+                    .width(Length::Fill)
+                    .padding(Padding::from([10, 12]))
+                    .style(inset_box_style(t)),
+                row![
+                    button(
+                        text(if self.is_vi {
+                            "Mở Broadcast Studio →"
+                        } else {
+                            "Open Broadcast Studio →"
+                        })
+                        .font(UI_SEMIBOLD)
+                        .size(11.0),
+                    )
+                    .padding(Padding::from([6, 12]))
+                    .style(ghost_btn_style(t, true, 999.0))
+                    .on_press(Message::SelectTab(StudioTab::Broadcast)),
+                    Space::new().width(Length::Fill),
+                    button(
+                        text(if self.is_vi { "Cài đặt" } else { "Configure" })
+                            .font(UI_MEDIUM)
+                            .size(11.0),
+                    )
+                    .padding(Padding::from([6, 11]))
+                    .style(ghost_btn_style(t, false, 999.0))
+                    .on_press(Message::SelectTab(StudioTab::Settings)),
+                ]
+                .align_y(Alignment::Center),
+            ]
+            .spacing(10),
+        )
+        .width(Length::FillPortion(5))
+        .padding(16)
+        .style(bento_card_style(t));
+
+        let middle_bento = row![loupe_bento, telemetry_bento]
+            .spacing(12)
+            .align_y(Alignment::Start);
+
+        // 4. Lower Modular Bento Deck: Recent Captures Gallery Cards + Laser PP-OCRv5 & FTS5 Instant Index
+        let mut recent_cards: Vec<Element<'_, Message>> = Vec::new();
+        for item in self.library_items.iter().take(4) {
+            let is_video = item.kind == "recording" || item.kind == "gif";
+            let kind_badge = match item.kind.as_str() {
+                "scroll" => "SCROLL",
+                "recording" => "REC",
+                "gif" => "GIF",
+                "ocr_only" => "OCR",
+                _ => "IMG",
+            };
+            let title_short = truncate_chars(&item.title, 28);
+            let meta_line = format!(
+                "{}×{} · {:.1} KB",
+                item.width,
+                item.height,
+                item.file_size_bytes as f64 / 1024.0
+            );
+            let ocr_preview = if !item.ocr_text.trim().is_empty() {
+                Some(truncate_chars(item.ocr_text.trim(), 44))
+            } else {
+                None
+            };
+
+            let action_row: Element<'_, Message> = if is_video {
+                row![
+                    button(
+                        text(if self.is_vi { "Cắt / GIF" } else { "Trim / GIF" })
+                            .font(UI_SEMIBOLD)
+                            .size(10.5),
+                    )
+                    .padding(Padding::from([4, 9]))
+                    .style(ghost_btn_style(t, true, 8.0))
+                    .on_press(Message::OpenTrimmer(item.clone())),
+                    button(text(if self.is_vi { "Phát" } else { "Play" }).size(10.5))
+                        .padding(Padding::from([4, 9]))
+                        .style(ghost_btn_style(t, false, 8.0))
+                        .on_press(Message::OpenExternalFile(item.file_path.clone())),
+                    button(text("📂").size(10.5))
+                        .padding(Padding::from([4, 8]))
+                        .style(ghost_btn_style(t, false, 8.0))
+                        .on_press(Message::RevealInExplorer(item.file_path.clone())),
+                ]
+                .spacing(5)
+                .into()
+            } else {
+                row![
+                    button(
+                        text(if self.is_vi { "Mở Studio" } else { "Studio" })
+                            .font(UI_SEMIBOLD)
+                            .size(10.5),
+                    )
+                    .padding(Padding::from([4, 9]))
+                    .style(ghost_btn_style(t, true, 8.0))
+                    .on_press(Message::OpenCaptureInStudio(item.clone())),
+                    button(text(if self.is_vi { "Ghim" } else { "Pin" }).size(10.5))
+                        .padding(Padding::from([4, 9]))
+                        .style(ghost_btn_style(t, false, 8.0))
+                        .on_press(Message::PinCaptureRecord(item.clone())),
+                    button(text(if self.is_vi { "Chép" } else { "Copy" }).size(10.5))
+                        .padding(Padding::from([4, 9]))
+                        .style(ghost_btn_style(t, false, 8.0))
+                        .on_press(Message::CopyCaptureImage(item.file_path.clone())),
+                ]
+                .spacing(5)
+                .into()
+            };
+
+            let mut card_col = column![
+                row![
+                    container(
+                        text(kind_badge)
+                            .font(MONO_BOLD)
+                            .size(9.0)
+                            .color(if is_video { t.warn_text } else { t.accent_text }),
+                    )
+                    .padding(Padding::from([2, 6]))
+                    .style(badge_pill_style(
+                        if is_video { t.warn_bg } else { t.accent_soft },
+                        if is_video { t.warn } else { t.accent_border },
+                        if is_video { t.warn_text } else { t.accent_text },
+                    )),
+                    text(title_short)
+                        .font(UI_SEMIBOLD)
+                        .size(12.0)
+                        .color(t.text_primary)
+                        .width(Length::Fill),
+                    if item.is_favorite {
+                        Element::from(text("★").size(11.0).color(t.warn_text))
+                    } else {
+                        Element::from(Space::new().width(0))
+                    },
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+                text(meta_line)
+                    .font(MONO_MEDIUM)
+                    .size(10.0)
+                    .color(t.text_muted),
+            ]
+            .spacing(4);
+
+            if let Some(snip) = ocr_preview {
+                card_col = card_col.push(
+                    text(format!("OCR: {snip}"))
+                        .font(MONO_MEDIUM)
+                        .size(9.8)
+                        .color(t.text_secondary),
+                );
+            }
+
+            card_col = card_col.push(Space::new().height(2)).push(action_row);
+
+            recent_cards.push(
+                container(card_col)
+                    .width(Length::FillPortion(1))
+                    .padding(11)
+                    .style(inset_box_style(t))
+                    .into(),
+            );
+        }
+
+        let recent_gallery_body: Element<'_, Message> = if recent_cards.is_empty() {
+            container(
+                column![
+                    text(if self.is_vi {
+                        "Chưa có ảnh chụp hoặc bản ghi gần đây."
+                    } else {
+                        "No recent captures yet."
+                    })
+                    .font(UI_SEMIBOLD)
+                    .size(13.0)
+                    .color(t.text_primary),
+                    text(if self.is_vi {
+                        "Nhấn một trong 4 thẻ Bento ở trên để chụp vùng, bắt cửa sổ, quay 60 FPS hoặc chụp cuộn dài."
+                    } else {
+                        "Click any of the 4 Spatial Bento tiles above to capture a region, snap a window, record 60 FPS, or stitch a scrolling page."
+                    })
+                    .size(11.5)
+                    .color(t.text_muted),
+                    row![
                         button(
-                            text(if self.is_vi { "Chú thích Studio" } else { "Annotate" })
+                            text(if self.is_vi { "◫ Chụp vùng đầu tiên" } else { "◫ First Region Capture" })
                                 .font(UI_SEMIBOLD)
                                 .size(11.5),
                         )
-                        .padding(Padding::from([6, 12]))
-                        .style(ghost_btn_style(t, true, 8.0))
-                        .on_press(Message::OpenLatestInStudio),
-                        button(text(if self.is_vi { "Ghim nổi" } else { "Pin" }).size(11.5))
-                            .padding(Padding::from([6, 12]))
-                            .style(ghost_btn_style(t, false, 8.0))
-                            .on_press(Message::PinLatestCapture),
-                        button(text(if self.is_vi { "Chép ảnh" } else { "Copy" }).size(11.5))
-                            .padding(Padding::from([6, 12]))
-                            .style(ghost_btn_style(t, false, 8.0))
-                            .on_press(Message::CopyLatestImage),
-                        button(
-                            text(if self.is_vi {
-                                "Chạy OCR PP-OCRv5"
-                            } else {
-                                "Run PP-OCRv5"
-                            })
-                            .font(UI_SEMIBOLD)
-                            .size(11.5),
-                        )
-                        .padding(Padding::from([6, 12]))
+                        .padding(Padding::from([7, 13]))
                         .style(primary_btn_style(t))
-                        .on_press(Message::RunOcrOnLatest),
+                        .on_press(Message::StartOverlay("region".into())),
+                        button(
+                            text(if self.is_vi { "⊞ Toàn màn hình" } else { "⊞ Fullscreen" })
+                                .font(UI_MEDIUM)
+                                .size(11.5),
+                        )
+                        .padding(Padding::from([7, 12]))
+                        .style(ghost_btn_style(t, false, 999.0))
+                        .on_press(Message::CaptureFullscreen),
                     ]
-                    .spacing(6)
-                    .align_y(Alignment::Center),
-                    iced_image(handle.clone())
-                        .width(Length::Fill)
-                        .height(Length::Fixed(290.0)),
+                    .spacing(8),
                 ]
-                .spacing(10),
+                .spacing(8),
             )
             .width(Length::Fill)
             .padding(16)
-            .style(glass_card_style(t))
+            .style(inset_box_style(t))
             .into()
         } else {
-            Space::new().height(0).into()
+            let mut grid = column![].spacing(8);
+            let mut iter = recent_cards.into_iter();
+            while let Some(first) = iter.next() {
+                if let Some(second) = iter.next() {
+                    grid = grid.push(row![first, second].spacing(8));
+                } else {
+                    grid = grid.push(
+                        row![first, Space::new().width(Length::FillPortion(1))].spacing(8),
+                    );
+                }
+            }
+            grid.into()
         };
 
-        column![hud_dock, loupe_card, preview_card]
-            .spacing(14)
+        let recent_gallery_bento = container(
+            column![
+                row![
+                    column![
+                        text(if self.is_vi {
+                            "BỘ SƯU TẬP BENTO GẦN ĐÂY"
+                        } else {
+                            "RECENT CAPTURES BENTO GALLERY"
+                        })
+                        .font(MONO_BOLD)
+                        .size(9.5)
+                        .color(t.accent_text),
+                        text(if self.is_vi {
+                            "Mở Studio · Ghim nổi · Sao chép 1 chạm"
+                        } else {
+                            "Instant Open in Studio · Pin · Copy"
+                        })
+                        .font(DISPLAY_SEMIBOLD)
+                        .size(15.0)
+                        .color(t.text_primary),
+                    ]
+                    .spacing(2),
+                    Space::new().width(Length::Fill),
+                    button(
+                        text(if self.is_vi {
+                            format!("Thư viện ({}) →", self.library_stats.total_items)
+                        } else {
+                            format!("Library ({}) →", self.library_stats.total_items)
+                        })
+                        .font(MONO_MEDIUM)
+                        .size(10.5),
+                    )
+                    .padding(Padding::from([5, 10]))
+                    .style(ghost_btn_style(t, true, 999.0))
+                    .on_press(Message::SelectTab(StudioTab::Library)),
+                ]
+                .align_y(Alignment::Center),
+                recent_gallery_body,
+            ]
+            .spacing(10),
+        )
+        .width(Length::FillPortion(7))
+        .padding(16)
+        .style(bento_card_style(t));
+
+        // Lower Right Bento Tile: Laser PP-OCRv5 & FTS5 Instant Library
+        let (ocr_pill_txt, ocr_ready_ok) = match &self.ocr_status {
+            Some(st) if st.onnx_ready => ("ONNX READY", true),
+            Some(st) if st.winrt_available => ("WINRT", true),
+            _ => ("INSTALL OCR", false),
+        };
+
+        let ocr_preview_box: Element<'_, Message> = if let Some(ref res) = self.last_ocr {
+            let excerpt = truncate_chars(res.full_text.trim(), 170);
+            column![
+                row![
+                    text(format!("{} · {} ms", res.engine, res.elapsed_ms))
+                        .font(MONO_MEDIUM)
+                        .size(10.0)
+                        .color(t.accent_text),
+                    Space::new().width(Length::Fill),
+                    button(text(if self.is_vi { "Chép chữ" } else { "Copy Text" }).size(10.5))
+                        .padding(Padding::from([3, 9]))
+                        .style(ghost_btn_style(t, true, 999.0))
+                        .on_press(Message::CopyText(res.full_text.clone())),
+                ]
+                .align_y(Alignment::Center),
+                container(
+                    text(if excerpt.is_empty() {
+                        "(empty)".to_string()
+                    } else {
+                        excerpt
+                    })
+                        .font(MONO_MEDIUM)
+                        .size(11.0)
+                        .color(t.text_primary),
+                )
+                .width(Length::Fill)
+                .padding(10)
+                .style(inset_box_style(t)),
+            ]
+            .spacing(6)
+            .into()
+        } else {
+            container(
+                column![
+                    text(if self.is_vi {
+                        "Quét mã nguồn & văn bản tiếng Việt / Latin hoàn toàn ngoại tuyến bằng PP-OCRv5 ONNX."
+                    } else {
+                        "Extract code & Vietnamese / Latin text 100% offline with PP-OCRv5 ONNX."
+                    })
+                    .size(11.5)
+                    .color(t.text_secondary),
+                    row![
+                        button(
+                            text(if self.is_vi { "Aa Quét OCR ngay" } else { "Aa Scan OCR Now" })
+                                .font(UI_SEMIBOLD)
+                                .size(11.0),
+                        )
+                        .padding(Padding::from([6, 12]))
+                        .style(primary_btn_style(t))
+                        .on_press(Message::StartOverlay("ocr".into())),
+                        button(
+                            text(if self.is_vi { "Phòng Lab OCR" } else { "OCR Lab" })
+                                .font(UI_MEDIUM)
+                                .size(11.0),
+                        )
+                        .padding(Padding::from([6, 11]))
+                        .style(ghost_btn_style(t, false, 999.0))
+                        .on_press(Message::SelectTab(StudioTab::OcrLab)),
+                    ]
+                    .spacing(6),
+                ]
+                .spacing(8),
+            )
+            .width(Length::Fill)
+            .padding(11)
+            .style(inset_box_style(t))
+            .into()
+        };
+
+        let fts5_footer = container(
+            row![
+                column![
+                    text("FTS5 INSTANT LIBRARY")
+                        .font(MONO_BOLD)
+                        .size(9.5)
+                        .color(t.text_muted),
+                    text(format!(
+                        "{} Indexed · {} Pins",
+                        self.library_stats.total_items,
+                        self.pin_windows.len()
+                    ))
+                    .font(UI_SEMIBOLD)
+                    .size(12.5)
+                    .color(t.text_primary),
+                ]
+                .spacing(2)
+                .width(Length::Fill),
+                button(
+                    text("Ctrl+K Search")
+                        .font(MONO_BOLD)
+                        .size(10.5),
+                )
+                .padding(Padding::from([6, 11]))
+                .style(ghost_btn_style(t, true, 999.0))
+                .on_press(Message::ToggleCommandPalette),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+        )
+        .width(Length::Fill)
+        .padding(Padding::from([10, 12]))
+        .style(inset_box_style(t));
+
+        let ocr_library_bento = container(
+            column![
+                row![
+                    column![
+                        text("LASER PP-OCRV5 OFFLINE ONNX")
+                            .font(MONO_BOLD)
+                            .size(9.5)
+                            .color(t.accent_text),
+                        text(if self.is_vi {
+                            "Trích xuất chữ & Mã nguồn"
+                        } else {
+                            "Last Extracted Code & Text"
+                        })
+                        .font(DISPLAY_SEMIBOLD)
+                        .size(14.5)
+                        .color(t.text_primary),
+                    ]
+                    .spacing(2),
+                    Space::new().width(Length::Fill),
+                    container(
+                        text(ocr_pill_txt)
+                            .font(MONO_BOLD)
+                            .size(9.5)
+                            .color(if ocr_ready_ok { t.ok_text } else { t.warn_text }),
+                    )
+                    .padding(Padding::from([3, 8]))
+                    .style(badge_pill_style(
+                        if ocr_ready_ok { t.ok_bg } else { t.warn_bg },
+                        if ocr_ready_ok { t.ok } else { t.warn },
+                        if ocr_ready_ok { t.ok_text } else { t.warn_text },
+                    )),
+                ]
+                .align_y(Alignment::Center),
+                ocr_preview_box,
+                fts5_footer,
+            ]
+            .spacing(10),
+        )
+        .width(Length::FillPortion(4))
+        .padding(16)
+        .style(bento_card_style(t));
+
+        let lower_bento_deck = row![recent_gallery_bento, ocr_library_bento]
+            .spacing(12)
+            .align_y(Alignment::Start);
+
+        column![top_bento_tiles, utility_strip, middle_bento, lower_bento_deck]
+            .spacing(12)
             .into()
     }
 
@@ -3978,7 +4931,7 @@ impl MinCaptureApp {
         )
         .width(Length::Fill)
         .padding(18)
-        .style(glass_elevated_style(t));
+        .style(bento_card_style(t));
 
         let result_card = if let Some(res) = &self.last_ocr {
             container(
@@ -4018,7 +4971,7 @@ impl MinCaptureApp {
             )
             .width(Length::Fill)
             .padding(18)
-            .style(glass_card_style(t))
+            .style(bento_card_style(t))
         } else {
             container(
                 text(if self.is_vi {
@@ -4032,10 +4985,10 @@ impl MinCaptureApp {
             )
             .width(Length::Fill)
             .padding(20)
-            .style(glass_card_style(t))
+            .style(bento_card_style(t))
         };
 
-        column![header, result_card].spacing(14).into()
+        column![header, result_card].spacing(12).into()
     }
 
     // ========================================================================
@@ -4044,14 +4997,14 @@ impl MinCaptureApp {
 
     fn view_library(&self, t: StudioTheme) -> Element<'_, Message> {
         let stats_row = row![
-            metric_tile(t, self.library_stats.total_items.to_string(), "Total Items"),
-            metric_tile(t, self.library_stats.screenshots.to_string(), "Screenshots"),
-            metric_tile(t, self.library_stats.recordings.to_string(), "Recordings/GIF"),
-            metric_tile(t, self.library_stats.ocr_indexed.to_string(), "FTS5 OCR Indexed"),
-            metric_tile(
+            bento_stat_tile(t, self.library_stats.total_items.to_string(), "TOTAL ITEMS"),
+            bento_stat_tile(t, self.library_stats.screenshots.to_string(), "SCREENSHOTS"),
+            bento_stat_tile(t, self.library_stats.recordings.to_string(), "RECORDINGS / GIF"),
+            bento_stat_tile(t, self.library_stats.ocr_indexed.to_string(), "FTS5 OCR INDEXED"),
+            bento_stat_tile(
                 t,
                 format!("{:.1} MB", self.library_stats.total_bytes as f64 / (1024.0 * 1024.0)),
-                "Library Size",
+                "LIBRARY SIZE",
             ),
         ]
         .spacing(10);
@@ -4115,7 +5068,7 @@ impl MinCaptureApp {
         )
         .width(Length::Fill)
         .padding(14)
-        .style(glass_card_style(t));
+        .style(bento_card_style(t));
 
         let mut col = column![stats_row, search_bar].spacing(12);
 
@@ -4208,7 +5161,7 @@ impl MinCaptureApp {
                 container(trim_col)
                     .width(Length::Fill)
                     .padding(14)
-                    .style(glass_elevated_style(t)),
+                    .style(bento_card_style(t)),
             );
         }
 
@@ -4271,6 +5224,12 @@ impl MinCaptureApp {
                                 .on_press(Message::PinCaptureRecord(item.clone())),
                         )
                         .push(
+                            button(text(if self.is_vi { "Chép" } else { "Copy" }).size(11.0))
+                                .padding(Padding::from([5, 9]))
+                                .style(ghost_btn_style(t, false, 7.0))
+                                .on_press(Message::CopyCaptureImage(item.file_path.clone())),
+                        )
+                        .push(
                             button(text("OCR").font(MONO_BOLD).size(10.5))
                                 .padding(Padding::from([5, 8]))
                                 .style(ghost_btn_style(t, false, 7.0))
@@ -4329,7 +5288,7 @@ impl MinCaptureApp {
             container(list)
                 .width(Length::Fill)
                 .padding(16)
-                .style(glass_card_style(t)),
+                .style(bento_card_style(t)),
         )
         .into()
     }
@@ -4478,7 +5437,7 @@ impl MinCaptureApp {
         )
         .width(Length::Fill)
         .padding(18)
-        .style(glass_card_style(t));
+        .style(bento_card_style(t));
 
         // Card 2: Global Win32 Hotkeys Editor
         let hk = &self.settings.hotkeys;
@@ -4523,7 +5482,7 @@ impl MinCaptureApp {
         )
         .width(Length::Fill)
         .padding(18)
-        .style(glass_card_style(t));
+        .style(bento_card_style(t));
 
         // Card 3: Automatic Component Downloaders (PP-OCRv5 ONNX + FFmpeg 7.1.1 + Virtual Camera + Ed25519 Updater)
         let (ffmpeg_badge, gpu_line, vcam_line): (String, String, String) = match &self.sys_report {
@@ -4773,12 +5732,520 @@ impl MinCaptureApp {
         let components_card = container(components_col)
             .width(Length::Fill)
             .padding(18)
-            .style(glass_elevated_style(t));
+            .style(bento_card_style(t));
 
-        column![general_card, hotkey_card, components_card]
-            .spacing(14)
+        let is_clear = matches!(self.glass.blur_mode, BackdropBlurMode::ClearGlass);
+        let preset_label = if self.is_vi {
+            LayoutPreset::SpatialBento.label_vi()
+        } else {
+            LayoutPreset::SpatialBento.label_en()
+        };
+        let mut mode_row = row![].spacing(6).align_y(Alignment::Center);
+        for mode in ThemeMode::ALL {
+            mode_row = mode_row.push(
+                button(text(mode.short_label()).font(MONO_MEDIUM).size(11.0))
+                    .padding(Padding::from([6, 10]))
+                    .style(ghost_btn_style(t, self.theme_mode == mode, 9.0))
+                    .on_press(Message::SetThemeMode(mode)),
+            );
+        }
+        let vision_glass_card = container(
+            column![
+                row![
+                    section_heading(
+                        t,
+                        if self.is_vi {
+                            "GIAO DIỆN VISIONOS & KÍNH MỜ XUYÊN THẤU (DASHBOARD)"
+                        } else {
+                            "VISIONOS FLOATING DOCK & SEE-THROUGH GLASS (DASHBOARD)"
+                        },
+                    ),
+                    Space::new().width(Length::Fill),
+                    container(
+                        text(format!("v3.2 · {preset_label}"))
+                            .font(MONO_BOLD)
+                            .size(10.0)
+                            .color(t.accent_text),
+                    )
+                    .padding(Padding::from([3, 9]))
+                    .style(badge_pill_style(t.accent_soft, t.accent_border, t.accent_text)),
+                ]
+                .align_y(Alignment::Center),
+                mode_row,
+                row![
+                    button(
+                        text(if self.is_vi { "Siêu trong" } else { "Ultra Clear" })
+                            .font(UI_MEDIUM)
+                            .size(11.5),
+                    )
+                    .padding(Padding::from([6, 11]))
+                    .style(ghost_btn_style(t, is_clear, 9.0))
+                    .on_press(Message::ApplyGlassSettings(GlassSettings::clear())),
+                    button(
+                        text(if self.is_vi { "Cân bằng" } else { "Balanced" })
+                            .font(UI_MEDIUM)
+                            .size(11.5),
+                    )
+                    .padding(Padding::from([6, 11]))
+                    .style(ghost_btn_style(
+                        t,
+                        !is_clear && (self.glass.backdrop_frost - 0.24).abs() < 0.05,
+                        9.0,
+                    ))
+                    .on_press(Message::ApplyGlassSettings(GlassSettings::balanced())),
+                    button(
+                        text(if self.is_vi { "Mờ sâu" } else { "Deep Frosted" })
+                            .font(UI_MEDIUM)
+                            .size(11.5),
+                    )
+                    .padding(Padding::from([6, 11]))
+                    .style(ghost_btn_style(
+                        t,
+                        !is_clear && self.glass.backdrop_frost > 0.55,
+                        9.0,
+                    ))
+                    .on_press(Message::ApplyGlassSettings(GlassSettings::frosted())),
+                    Space::new().width(Length::Fill),
+                    button(
+                        text(if is_clear {
+                            "ClearGlass (0-Blur)"
+                        } else {
+                            "Win11 Acrylic"
+                        })
+                        .font(MONO_MEDIUM)
+                        .size(11.0),
+                    )
+                    .padding(Padding::from([6, 11]))
+                    .style(ghost_btn_style(t, true, 9.0))
+                    .on_press(Message::SetBackdropBlurMode(self.glass.blur_mode.toggle())),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+                row![
+                    text(if self.is_vi { "Độ mờ nền xuyên thấu:" } else { "Backdrop Frost:" })
+                        .font(UI_MEDIUM)
+                        .size(12.0)
+                        .color(t.text_secondary)
+                        .width(Length::Fixed(160.0)),
+                    slider(
+                        0.0_f32..=1.0_f32,
+                        self.glass.backdrop_frost,
+                        Message::SetBackdropFrost,
+                    )
+                    .step(0.01_f32)
+                    .width(Length::Fill)
+                    .style(glass_slider_style(t)),
+                    text(format!("{}%", (self.glass.backdrop_frost * 100.0).round() as u32))
+                        .font(MONO_BOLD)
+                        .size(11.0)
+                        .color(t.accent_text)
+                        .width(Length::Fixed(42.0)),
+                ]
+                .spacing(10)
+                .align_y(Alignment::Center),
+                row![
+                    text(if self.is_vi { "Độ mờ menu mở rộng:" } else { "Expanded Menu Frost:" })
+                        .font(UI_MEDIUM)
+                        .size(12.0)
+                        .color(t.text_secondary)
+                        .width(Length::Fixed(160.0)),
+                    slider(
+                        0.65_f32..=0.98_f32,
+                        self.glass.menu_expanded_frost,
+                        Message::SetMenuExpandedFrost,
+                    )
+                    .step(0.01_f32)
+                    .width(Length::Fill)
+                    .style(glass_slider_style(t)),
+                    text(format!(
+                        "{}%",
+                        (self.glass.menu_expanded_frost * 100.0).round() as u32
+                    ))
+                    .font(MONO_BOLD)
+                    .size(11.0)
+                    .color(t.ok_text)
+                    .width(Length::Fixed(42.0)),
+                ]
+                .spacing(10)
+                .align_y(Alignment::Center),
+            ]
+            .spacing(10),
+        )
+        .width(Length::Fill)
+        .padding(18)
+        .style(bento_card_style(t));
+
+        column![
+            vision_glass_card,
+            general_card,
+            hotkey_card,
+            components_card,
+            container(crafted_by_badge(t, self.is_vi))
+                .width(Length::Fill)
+                .align_x(iced::alignment::Horizontal::Center),
+        ]
+        .spacing(12)
+        .into()
+    }
+
+    #[allow(dead_code)]
+    fn view_glass_settings_popover(&self, t: StudioTheme) -> Element<'_, Message> {
+        let is_clear = matches!(self.glass.blur_mode, BackdropBlurMode::ClearGlass);
+        let presets = [
+            (
+                GlassSettings::clear(),
+                if self.is_vi { "Siêu trong" } else { "Ultra Clear" },
+            ),
+            (
+                GlassSettings::balanced(),
+                if self.is_vi { "Cân bằng" } else { "Balanced" },
+            ),
+            (
+                GlassSettings::frosted(),
+                if self.is_vi { "Mờ sâu" } else { "Deep Frosted" },
+            ),
+        ];
+        let mut preset_row = row![].spacing(6).align_y(Alignment::Center);
+        for (preset, label) in presets {
+            let active = self.glass.blur_mode == preset.blur_mode
+                && (self.glass.backdrop_frost - preset.backdrop_frost).abs() < 0.03;
+            preset_row = preset_row.push(
+                button(text(label).font(UI_SEMIBOLD).size(11.0))
+                    .width(Length::Fill)
+                    .padding(Padding::from([6, 8]))
+                    .style(ghost_btn_style(t, active, 10.0))
+                    .on_press(Message::ApplyGlassSettings(preset)),
+            );
+        }
+
+        let card = container(
+            column![
+                row![
+                    text(if self.is_vi {
+                        "Chỉnh kính VisionOS"
+                    } else {
+                        "VisionOS Glass Settings"
+                    })
+                    .font(UI_SEMIBOLD)
+                    .size(13.0)
+                    .color(t.text_primary),
+                    Space::new().width(Length::Fill),
+                    container(
+                        text(self.backdrop_status.label())
+                            .font(MONO_MEDIUM)
+                            .size(9.5)
+                            .color(t.ok_text),
+                    )
+                    .padding(Padding::from([2, 7]))
+                    .style(badge_pill_style(t.ok_bg, t.ok, t.ok_text)),
+                    button(text("✕").size(10.5))
+                        .padding(Padding::from([3, 7]))
+                        .style(ghost_btn_style(t, false, 8.0))
+                        .on_press(Message::ToggleGlassPanel),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+                preset_row,
+                row![
+                    text(if self.is_vi {
+                        "Độ mờ nền xuyên thấu"
+                    } else {
+                        "Backdrop Frost"
+                    })
+                    .font(UI_MEDIUM)
+                    .size(11.5)
+                    .color(t.text_secondary),
+                    Space::new().width(Length::Fill),
+                    text(format!("{}%", (self.glass.backdrop_frost * 100.0).round() as u32))
+                        .font(MONO_BOLD)
+                        .size(11.0)
+                        .color(t.accent_text),
+                ],
+                slider(
+                    0.0_f32..=1.0_f32,
+                    self.glass.backdrop_frost,
+                    Message::SetBackdropFrost,
+                )
+                .step(0.01_f32)
+                .style(glass_slider_style(t)),
+                row![
+                    text(if self.is_vi {
+                        "Độ mờ menu mở rộng"
+                    } else {
+                        "Expanded Menu Frost"
+                    })
+                    .font(UI_MEDIUM)
+                    .size(11.5)
+                    .color(t.text_secondary),
+                    Space::new().width(Length::Fill),
+                    text(format!(
+                        "{}%",
+                        (self.glass.menu_expanded_frost * 100.0).round() as u32
+                    ))
+                    .font(MONO_BOLD)
+                    .size(11.0)
+                    .color(t.ok_text),
+                ],
+                slider(
+                    0.65_f32..=0.98_f32,
+                    self.glass.menu_expanded_frost,
+                    Message::SetMenuExpandedFrost,
+                )
+                .step(0.01_f32)
+                .style(glass_slider_style(t)),
+                row![
+                    button(text("Win11 Acrylic").font(UI_SEMIBOLD).size(11.0))
+                        .width(Length::Fill)
+                        .padding(Padding::from([6, 8]))
+                        .style(ghost_btn_style(t, !is_clear, 10.0))
+                        .on_press(Message::SetBackdropBlurMode(BackdropBlurMode::Win11Acrylic)),
+                    button(text("ClearGlass (0-Blur)").font(UI_SEMIBOLD).size(11.0))
+                        .width(Length::Fill)
+                        .padding(Padding::from([6, 8]))
+                        .style(ghost_btn_style(t, is_clear, 10.0))
+                        .on_press(Message::SetBackdropBlurMode(BackdropBlurMode::ClearGlass)),
+                ]
+                .spacing(8),
+            ]
+            .spacing(9),
+        )
+        .width(Length::Fixed(332.0))
+        .padding(16)
+        .style(bento_card_style(t));
+
+        container(card)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::End)
+            .padding(Padding {
+                top: 0.0,
+                right: 16.0,
+                bottom: 72.0,
+                left: 16.0,
+            })
             .into()
     }
+}
+
+fn listen_capture_events_full(
+    event: Event,
+    _status: iced::event::Status,
+    win_id: window::Id,
+) -> Option<Message> {
+    match event {
+        Event::Keyboard(keyboard::Event::ModifiersChanged(m)) => Some(Message::ModifiersChanged(m)),
+        Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
+            Some(Message::KeyPressed(key, modifiers))
+        }
+        Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
+            Some(Message::CursorMoved(win_id, [position.x, position.y]))
+        }
+        _ => None,
+    }
+}
+
+fn listen_capture_events_lite(
+    event: Event,
+    _status: iced::event::Status,
+    _win_id: window::Id,
+) -> Option<Message> {
+    match event {
+        Event::Keyboard(keyboard::Event::ModifiersChanged(m)) => Some(Message::ModifiersChanged(m)),
+        Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
+            Some(Message::KeyPressed(key, modifiers))
+        }
+        _ => None,
+    }
+}
+
+fn bento_quick_tile_style(
+    t: StudioTheme,
+    accent: Color,
+    highlighted: bool,
+) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |_, status| {
+        let hovered = matches!(status, button::Status::Hovered);
+        let pressed = matches!(status, button::Status::Pressed);
+        let border_color = if hovered || highlighted {
+            Color { a: 0.75, ..accent }
+        } else if t.is_lite {
+            t.border_hairline
+        } else {
+            t.border_strong
+        };
+        button::Style {
+            background: Some(t.cut_glass_bg(hovered || highlighted)),
+            text_color: t.text_primary,
+            border: Border {
+                color: border_color,
+                width: if hovered || highlighted { 1.25 } else { 1.0 },
+                radius: 20.0.into(),
+            },
+            shadow: if t.is_lite || pressed {
+                Shadow::default()
+            } else if hovered || highlighted {
+                Shadow {
+                    color: Color {
+                        a: if t.is_dark { 0.34 } else { 0.18 },
+                        ..accent
+                    },
+                    offset: Vector::new(0.0, 12.0),
+                    blur_radius: 28.0,
+                }
+            } else {
+                Shadow {
+                    color: Color::from_rgba(0.0, 0.0, 0.0, if t.is_dark { 0.42 } else { 0.11 }),
+                    offset: Vector::new(0.0, 14.0),
+                    blur_radius: 32.0,
+                }
+            },
+            snap: true,
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn bento_capture_tile<'a>(
+    t: StudioTheme,
+    glyph: &'a str,
+    title: String,
+    subtitle: String,
+    hotkey: &'a str,
+    accent: Color,
+    highlighted: bool,
+    on_press: Message,
+) -> Element<'a, Message> {
+    let icon_badge = container(
+        text(glyph)
+            .font(MONO_BOLD)
+            .size(15.0)
+            .color(if highlighted {
+                t.text_on_accent
+            } else {
+                accent
+            }),
+    )
+    .width(Length::Fixed(34.0))
+    .height(Length::Fixed(34.0))
+    .align_x(iced::alignment::Horizontal::Center)
+    .align_y(iced::alignment::Vertical::Center)
+    .style(badge_pill_style(
+        if highlighted {
+            accent
+        } else {
+            Color {
+                a: if t.is_dark { 0.22 } else { 0.15 },
+                ..accent
+            }
+        },
+        if highlighted {
+            Color::from_rgba(1.0, 1.0, 1.0, 0.55)
+        } else {
+            Color { a: 0.48, ..accent }
+        },
+        if highlighted {
+            t.text_on_accent
+        } else {
+            accent
+        },
+    ));
+
+    let body = column![
+        row![
+            icon_badge,
+            Space::new().width(Length::Fill),
+            keycap(t, hotkey),
+        ]
+        .align_y(Alignment::Center),
+        Space::new().height(4),
+        text(title)
+            .font(DISPLAY_SEMIBOLD)
+            .size(14.5)
+            .color(t.text_primary),
+        text(subtitle)
+            .font(UI_MEDIUM)
+            .size(11.0)
+            .color(t.text_secondary),
+    ]
+    .spacing(3)
+    .width(Length::Fill);
+
+    button(body)
+        .width(Length::FillPortion(1))
+        .padding(Padding::from([14, 15]))
+        .style(bento_quick_tile_style(t, accent, highlighted))
+        .on_press(on_press)
+        .into()
+}
+
+fn bento_telemetry_cell<'a>(
+    t: StudioTheme,
+    label: &'a str,
+    value: String,
+    value_color: Color,
+) -> Element<'a, Message> {
+    container(
+        column![
+            text(label)
+                .font(MONO_BOLD)
+                .size(9.0)
+                .color(t.text_muted),
+            text(value)
+                .font(MONO_MEDIUM)
+                .size(11.5)
+                .color(value_color),
+        ]
+        .spacing(2),
+    )
+    .width(Length::FillPortion(1))
+    .padding(Padding::from([8, 10]))
+    .style(inset_box_style(t))
+    .into()
+}
+
+fn bento_stat_tile<'a>(
+    t: StudioTheme,
+    value: String,
+    label: &'a str,
+) -> Element<'a, Message> {
+    container(
+        column![
+            text(label)
+                .font(MONO_BOLD)
+                .size(9.5)
+                .color(t.text_muted),
+            text(value)
+                .font(MONO_BOLD)
+                .size(17.5)
+                .color(t.accent_text),
+        ]
+        .spacing(2),
+    )
+    .width(Length::FillPortion(1))
+    .padding(Padding::from([11, 14]))
+    .style(bento_card_style(t))
+    .into()
+}
+
+fn truncate_chars(s: &str, max_chars: usize) -> String {
+    let mut out: String = s.chars().take(max_chars).collect();
+    if s.chars().count() > max_chars {
+        out.push('…');
+    }
+    out
+}
+
+fn shorten_path_tail(path: &str, max_chars: usize) -> String {
+    let count = path.chars().count();
+    if count <= max_chars {
+        return path.to_string();
+    }
+    let tail: String = path
+        .chars()
+        .skip(count.saturating_sub(max_chars.saturating_sub(1)))
+        .collect();
+    format!("…{tail}")
 }
 
 fn hotkey_input<'a>(
@@ -4937,11 +6404,7 @@ fn platform_event_stream() -> impl iced::futures::Stream<Item = Message> {
 }
 
 pub fn next_theme_mode(mode: ThemeMode) -> ThemeMode {
-    match mode {
-        ThemeMode::ObsidianAurora => ThemeMode::LuminousPearl,
-        ThemeMode::LuminousPearl => ThemeMode::OpticalLite,
-        ThemeMode::OpticalLite => ThemeMode::ObsidianAurora,
-    }
+    mode.next()
 }
 
 #[cfg(test)]
@@ -4955,11 +6418,14 @@ mod tests {
         assert_eq!(patch.len(), 81);
         assert!((patch[40].r - (34.0 / 255.0)).abs() < 0.02);
 
-        for mode in [
-            ThemeMode::ObsidianAurora,
-            ThemeMode::LuminousPearl,
-            ThemeMode::OpticalLite,
-        ] {
+        assert_eq!(
+            LayoutPreset::default_for_app(AppId::MinCapture),
+            LayoutPreset::SpatialBento
+        );
+        let dock = LayoutPreset::SpatialBento.initial_dock_state();
+        assert!(!dock.pinned);
+
+        for mode in ThemeMode::ALL {
             let st = StudioTheme::new(AppId::MinCapture, mode, None);
             assert_eq!(st.palette.app, AppId::MinCapture);
         }
