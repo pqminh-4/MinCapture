@@ -1,124 +1,181 @@
+/* MinCapture — macOS Sequoia / Arc Tactile Craft
+ * Flagship Palette: Studio Crimson + Warm Slate (Dark) & Warm Porcelain (Light)
+ */
+
 :root,
 [data-accent="cyber-cyan"] {
-  /* Liquid Glass Obsidian Surfaces */
-  --obsidian-void: #04060c;
-  --obsidian-base: #070b14;
-  --obsidian-shell: rgba(7, 10, 18, var(--shell-alpha, 0.84));
-  --obsidian-rail: rgba(11, 16, 28, 0.78);
-  --obsidian-sidebar: rgba(10, 15, 27, 0.72);
-  --obsidian-panel: rgba(12, 18, 32, 0.68);
-  --obsidian-elevated: rgba(16, 24, 42, 0.88);
-  --obsidian-hover: rgba(24, 36, 60, 0.82);
-  --obsidian-input: rgba(6, 9, 17, 0.78);
-  --obsidian-stage: #04060b;
+  color-scheme: dark;
+  --obsidian-void: #101216;
+  --obsidian-base: #121419;
+  --obsidian-shell: rgba(17, 19, 24, var(--shell-alpha, 0.90));
+  --obsidian-rail: rgba(20, 22, 28, 0.88);
+  --obsidian-sidebar: rgba(20, 22, 28, 0.86);
+  --obsidian-panel: rgba(24, 27, 34, 0.86);
+  --obsidian-elevated: rgba(28, 32, 40, 0.94);
+  --obsidian-hover: rgba(38, 43, 54, 0.88);
+  --obsidian-input: rgba(15, 17, 22, 0.84);
+  --obsidian-stage: #0d0f13;
 
-  /* Specular Glass Hairlines */
-  --border-hairline: rgba(255, 255, 255, 0.085);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --border-specular-top: rgba(255, 255, 255, 0.2);
-  --border-specular-cyan: rgba(34, 211, 238, 0.28);
+  --border-hairline: rgba(244, 240, 242, 0.09);
+  --border-strong: rgba(244, 240, 242, 0.17);
+  --border-specular-top: rgba(255, 255, 255, 0.11);
+  --border-specular-cyan: rgba(214, 72, 96, 0.34);
 
-  /* Flagship Theme: Liquid Cyan & Electric Sapphire */
-  --accent-primary: #22d3ee;
-  --accent-primary-soft: #67e8f9;
-  --accent-primary-rgb: 34, 211, 238;
-  --accent-on-primary: #03111a;
-  --accent-primary-glow: rgba(34, 211, 238, 0.42);
-  --accent-primary-bg: rgba(34, 211, 238, 0.14);
+  /* Flagship Theme: Studio Crimson & Warm Slate */
+  --accent-primary: #d4455d;
+  --accent-primary-soft: #ea788b;
+  --accent-primary-rgb: 212, 69, 93;
+  --accent-on-primary: #ffffff;
+  --accent-primary-glow: rgba(212, 69, 93, 0.24);
+  --accent-primary-bg: rgba(212, 69, 93, 0.14);
 
-  --accent-secondary: #3b82f6;
-  --accent-secondary-soft: #60a5fa;
-  --accent-secondary-rgb: 59, 130, 246;
-  --accent-secondary-glow: rgba(59, 130, 246, 0.38);
-  --accent-secondary-bg: rgba(59, 130, 246, 0.15);
+  --accent-secondary: #6882a4;
+  --accent-secondary-soft: #93accb;
+  --accent-secondary-rgb: 104, 130, 164;
+  --accent-secondary-glow: rgba(104, 130, 164, 0.20);
+  --accent-secondary-bg: rgba(104, 130, 164, 0.14);
 
-  /* Technical Highlight (Ice Sapphire / Platinum) */
-  --accent-titanium: #7dd3fc;
-  --accent-titanium-glow: rgba(125, 211, 252, 0.34);
-  --accent-titanium-bg: rgba(56, 189, 248, 0.13);
+  --accent-titanium: #a8bbd4;
+  --accent-titanium-glow: rgba(168, 187, 212, 0.20);
+  --accent-titanium-bg: rgba(104, 130, 164, 0.14);
 
-  /* Dynamic Refractive Aurora Backdrop */
-  --aurora-1: rgba(34, 211, 238, 0.13);
-  --aurora-2: rgba(59, 130, 246, 0.12);
-  --aurora-3: rgba(14, 165, 233, 0.06);
+  /* Calm 2-Tone Diagonal Ambient Wash Stops */
+  --wash-1: rgba(212, 69, 93, 0.085);
+  --wash-2: rgba(104, 130, 164, 0.075);
+  --wash-bg-tl: #181317;
+  --wash-bg-mid: #121419;
+  --wash-bg-br: #12161e;
 
-  /* Semantic Studio Accents */
-  --accent-crimson: #f43f5e;
-  --accent-crimson-glow: rgba(244, 63, 94, 0.46);
-  --accent-emerald: #10b981;
-  --accent-emerald-bg: rgba(16, 185, 129, 0.14);
-  --accent-amber: #f59e0b;
+  /* Semantic Studio Accents (Muted macOS System Settings Palette) */
+  --accent-crimson: #df5466;
+  --accent-crimson-glow: rgba(223, 84, 102, 0.28);
+  --accent-emerald: #26a87b;
+  --accent-emerald-bg: rgba(38, 168, 123, 0.14);
+  --accent-amber: #d89632;
 
   /* Typography */
-  --text-primary: #f4f7fc;
-  --text-secondary: #98a6be;
-  --text-muted: #5c6a82;
+  --text-primary: #f3f4f7;
+  --text-secondary: #a4adbc;
+  --text-muted: #6f7889;
 
-  --font-sans: "Plus Jakarta Sans", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-sans: "Inter", "Be Vietnam Pro", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
 
-  /* Liquid Glass Depth Shadows */
+  /* Tactile Natural Depth Shadows (Zero Neon Glow) */
   --shadow-obsidian:
-    0 28px 72px rgba(0, 0, 0, 0.72),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    inset 0 0 0 1px rgba(34, 211, 238, 0.05);
+    0 22px 56px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.10);
   --shadow-rail:
-    0 16px 40px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    inset 1px 0 0 rgba(255, 255, 255, 0.08);
+    0 12px 30px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
   --shadow-card:
-    0 14px 36px rgba(0, 0, 0, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    inset 1px 0 0 rgba(255, 255, 255, 0.05);
+    0 10px 26px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
   --shadow-pill:
-    0 16px 44px rgba(0, 0, 0, 0.6),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    0 12px 32px rgba(0, 0, 0, 0.44),
+    inset 0 1px 0 rgba(255, 255, 255, 0.11);
 }
 
 [data-accent="quantum-violet"] {
-  --accent-primary: #8b5cf6;
-  --accent-primary-soft: #a78bfa;
-  --accent-primary-rgb: 139, 92, 246;
+  --accent-primary: #7d68d8;
+  --accent-primary-soft: #a999ee;
+  --accent-primary-rgb: 125, 104, 216;
   --accent-on-primary: #ffffff;
-  --accent-primary-glow: rgba(139, 92, 246, 0.42);
-  --accent-primary-bg: rgba(139, 92, 246, 0.15);
+  --accent-primary-glow: rgba(125, 104, 216, 0.24);
+  --accent-primary-bg: rgba(125, 104, 216, 0.14);
 
-  --accent-secondary: #6366f1;
-  --accent-secondary-soft: #818cf8;
-  --accent-secondary-rgb: 99, 102, 241;
-  --accent-secondary-glow: rgba(99, 102, 241, 0.36);
-  --accent-secondary-bg: rgba(99, 102, 241, 0.15);
+  --accent-secondary: #6882a4;
+  --accent-secondary-soft: #93accb;
+  --accent-secondary-rgb: 104, 130, 164;
+  --accent-secondary-glow: rgba(104, 130, 164, 0.20);
+  --accent-secondary-bg: rgba(104, 130, 164, 0.14);
 
   --accent-titanium: #c4b5fd;
-  --accent-titanium-glow: rgba(196, 181, 253, 0.34);
-  --accent-titanium-bg: rgba(167, 139, 250, 0.14);
+  --accent-titanium-glow: rgba(196, 181, 253, 0.20);
+  --accent-titanium-bg: rgba(125, 104, 216, 0.14);
 
-  --border-specular-cyan: rgba(167, 139, 250, 0.3);
-  --aurora-1: rgba(139, 92, 246, 0.14);
-  --aurora-2: rgba(99, 102, 241, 0.11);
-  --aurora-3: rgba(192, 132, 252, 0.06);
+  --border-specular-cyan: rgba(169, 153, 238, 0.32);
+  --wash-1: rgba(125, 104, 216, 0.085);
+  --wash-2: rgba(104, 130, 164, 0.075);
+  --wash-bg-tl: #16141f;
+  --wash-bg-mid: #121419;
+  --wash-bg-br: #12171f;
 }
 
 [data-accent="titanium-gold"] {
-  --accent-primary: #e2c285;
-  --accent-primary-soft: #f3dbb0;
-  --accent-primary-rgb: 226, 194, 133;
-  --accent-on-primary: #140f05;
-  --accent-primary-glow: rgba(226, 194, 133, 0.4);
-  --accent-primary-bg: rgba(226, 194, 133, 0.15);
+  --accent-primary: #c99440;
+  --accent-primary-soft: #e2b872;
+  --accent-primary-rgb: 201, 148, 64;
+  --accent-on-primary: #1a1207;
+  --accent-primary-glow: rgba(201, 148, 64, 0.24);
+  --accent-primary-bg: rgba(201, 148, 64, 0.14);
 
-  --accent-secondary: #d97706;
-  --accent-secondary-soft: #fbbf24;
-  --accent-secondary-rgb: 217, 119, 6;
-  --accent-secondary-glow: rgba(245, 158, 11, 0.34);
-  --accent-secondary-bg: rgba(245, 158, 11, 0.14);
+  --accent-secondary: #76889e;
+  --accent-secondary-soft: #9eb0c4;
+  --accent-secondary-rgb: 118, 136, 158;
+  --accent-secondary-glow: rgba(118, 136, 158, 0.20);
+  --accent-secondary-bg: rgba(118, 136, 158, 0.14);
 
-  --accent-titanium: #f3dbb0;
-  --accent-titanium-glow: rgba(226, 194, 133, 0.35);
-  --accent-titanium-bg: rgba(226, 194, 133, 0.14);
+  --accent-titanium: #e2b872;
+  --accent-titanium-glow: rgba(201, 148, 64, 0.22);
+  --accent-titanium-bg: rgba(201, 148, 64, 0.14);
 
-  --border-specular-cyan: rgba(226, 194, 133, 0.3);
-  --aurora-1: rgba(226, 194, 133, 0.12);
-  --aurora-2: rgba(217, 119, 6, 0.08);
-  --aurora-3: rgba(251, 191, 36, 0.05);
+  --border-specular-cyan: rgba(226, 184, 114, 0.32);
+  --wash-1: rgba(201, 148, 64, 0.085);
+  --wash-2: rgba(118, 136, 158, 0.070);
+  --wash-bg-tl: #1a1612;
+  --wash-bg-mid: #131418;
+  --wash-bg-br: #13171d;
+}
+
+/* Warm Porcelain Light Mode Override */
+html[data-theme="light"] {
+  color-scheme: light;
+  --obsidian-void: #f5f3f2;
+  --obsidian-base: #f7f5f4;
+  --obsidian-shell: rgba(247, 245, 244, 0.94);
+  --obsidian-rail: rgba(255, 255, 255, 0.88);
+  --obsidian-sidebar: rgba(252, 250, 250, 0.88);
+  --obsidian-panel: rgba(255, 255, 255, 0.86);
+  --obsidian-elevated: rgba(255, 255, 255, 0.96);
+  --obsidian-hover: rgba(241, 238, 237, 0.92);
+  --obsidian-input: rgba(245, 243, 242, 0.92);
+  --obsidian-stage: #17191e;
+
+  --border-hairline: rgba(24, 24, 30, 0.09);
+  --border-strong: rgba(24, 24, 30, 0.16);
+  --border-specular-top: rgba(255, 255, 255, 0.96);
+
+  --accent-primary: #b8334a;
+  --accent-primary-soft: #b8334a;
+  --accent-primary-rgb: 184, 51, 74;
+  --accent-on-primary: #ffffff;
+  --accent-primary-bg: rgba(184, 51, 74, 0.10);
+
+  --accent-secondary: #4c688a;
+  --accent-secondary-soft: #4c688a;
+  --accent-secondary-bg: rgba(76, 104, 138, 0.10);
+
+  --wash-1: rgba(184, 51, 74, 0.055);
+  --wash-2: rgba(76, 104, 138, 0.055);
+  --wash-bg-tl: #faf4f4;
+  --wash-bg-mid: #f7f5f4;
+  --wash-bg-br: #f2f4f8;
+
+  --text-primary: #17181d;
+  --text-secondary: #505766;
+  --text-muted: #767f90;
+
+  --shadow-obsidian:
+    0 18px 44px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --shadow-rail:
+    0 8px 22px rgba(15, 23, 42, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --shadow-card:
+    0 6px 20px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --shadow-pill:
+    0 10px 26px rgba(15, 23, 42, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }

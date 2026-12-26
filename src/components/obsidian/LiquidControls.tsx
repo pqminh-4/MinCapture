@@ -34,19 +34,18 @@ export function LiquidToggle({
   const activeTrackStyle: React.CSSProperties =
     tone === "emerald"
       ? {
-          background: "linear-gradient(135deg, #059669 0%, #34d399 100%)",
-          boxShadow: "0 0 18px -2px rgba(16,185,129,0.55), inset 0 1px 0 rgba(255,255,255,0.35)",
+          background: "linear-gradient(180deg, #27ad7f 0%, #1d8f68 100%)",
+          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.24)",
         }
       : tone === "rose"
         ? {
-            background: "linear-gradient(135deg, #e11d48 0%, #fb7185 100%)",
-            boxShadow: "0 0 18px -2px rgba(244,63,94,0.55), inset 0 1px 0 rgba(255,255,255,0.35)",
+            background: "linear-gradient(180deg, #d84a62 0%, #be364e 100%)",
+            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.24)",
           }
         : {
             background:
-              "linear-gradient(135deg, var(--accent-secondary) 0%, var(--accent-primary) 100%)",
-            boxShadow:
-              "0 0 18px -2px var(--accent-primary-glow), inset 0 1px 0 rgba(255,255,255,0.4)",
+              "linear-gradient(180deg, var(--accent-primary) 0%, var(--accent-primary) 100%)",
+            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.24)",
           };
 
   return (
@@ -130,21 +129,12 @@ export function LiquidSlider({
 
   const fillGradient =
     tone === "emerald"
-      ? "linear-gradient(90deg, #059669 0%, #34d399 100%)"
+      ? "linear-gradient(90deg, #1d8f68 0%, #27ad7f 100%)"
       : tone === "rose"
-        ? "linear-gradient(90deg, #e11d48 0%, #fb7185 100%)"
+        ? "linear-gradient(90deg, #be364e 0%, #d84a62 100%)"
         : tone === "sapphire"
-          ? "linear-gradient(90deg, #2563eb 0%, #60a5fa 100%)"
+          ? "linear-gradient(90deg, #2b64ba 0%, #3b7ad8 100%)"
           : "linear-gradient(90deg, var(--accent-secondary) 0%, var(--accent-primary) 100%)";
-
-  const glowColor =
-    tone === "emerald"
-      ? "rgba(52, 211, 153, 0.45)"
-      : tone === "rose"
-        ? "rgba(251, 113, 133, 0.45)"
-        : tone === "sapphire"
-          ? "rgba(96, 165, 250, 0.45)"
-          : "var(--accent-primary-glow)";
 
   const trackH = size === "sm" ? "h-[4px]" : "h-[5px]";
   const thumbPx = size === "sm" ? 14 : 16;
@@ -170,18 +160,16 @@ export function LiquidSlider({
           style={{
             width: `${pct}%`,
             background: fillGradient,
-            boxShadow: `0 0 12px ${glowColor}`,
           }}
         />
       </div>
 
-      {/* Brushed-Platinum Specular Thumb */}
+      {/* Clean Tactile Thumb */}
       <span
         style={{
           left: thumbLeft,
-          background:
-            "radial-gradient(circle at 35% 30%, #ffffff 0%, #d8e2ef 62%, #7c8da6 100%)",
-          boxShadow: `0 2px 8px rgba(0,0,0,0.65), 0 0 0 1.5px rgba(255,255,255,0.85), 0 0 14px ${glowColor}`,
+          background: "#ffffff",
+          boxShadow: "0 1px 4px rgba(0,0,0,0.45), 0 0 0 1px rgba(0,0,0,0.12)",
         }}
         className={`pointer-events-none absolute rounded-full transition-transform duration-150 group-hover:scale-110 group-active:scale-115 ${thumbDim}`}
       />
@@ -479,8 +467,8 @@ export function LiquidSegmented<T extends string | number>({
               fullWidth ? "flex-1" : ""
             } ${itemSize} ${
               active
-                ? "border border-[var(--accent-primary)]/45 bg-[var(--accent-primary-bg)] text-white shadow-[0_0_16px_-4px_var(--accent-primary-glow),inset_0_1px_0_rgba(255,255,255,0.22)]"
-                : "border border-transparent text-[var(--text-secondary)] hover:bg-white/[0.05] hover:text-white"
+                ? "border border-[var(--border-specular-cyan)] bg-[var(--accent-primary-bg)] text-[var(--accent-primary-soft)] font-semibold"
+                : "border border-transparent text-[var(--text-secondary)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)]"
             }`}
           >
             {opt.icon}

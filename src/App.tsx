@@ -306,11 +306,11 @@ export function MainApp() {
     };
   }, [bootstrap, pushToast, refreshLibrary, refreshMonitors, setActiveCapture, setQuickRecorder]);
 
-  const primaryNav: { id: NavTab; label: string; icon: typeof Home }[] = [
-    { id: "hub", label: t("nav.hub"), icon: Home },
-    { id: "broadcast", label: t("nav.broadcast"), icon: Video },
-    { id: "studio", label: t("nav.studio"), icon: PenTool },
-    { id: "library", label: t("nav.library"), icon: FolderKanban },
+  const primaryNav: { id: NavTab; label: string; icon: typeof Home; tint: string }[] = [
+    { id: "hub", label: t("nav.hub"), icon: Home, tint: "text-[#ea788b]" },
+    { id: "broadcast", label: t("nav.broadcast"), icon: Video, tint: "text-amber-400" },
+    { id: "studio", label: t("nav.studio"), icon: PenTool, tint: "text-sky-400" },
+    { id: "library", label: t("nav.library"), icon: FolderKanban, tint: "text-emerald-400" },
   ];
 
   const isBroadcasting = broadcastStatus.recording || broadcastStatus.streaming;
@@ -337,12 +337,12 @@ export function MainApp() {
                   className={`group relative flex h-11 w-11 items-center justify-center rounded-xl transition-all duration-150 cursor-pointer ${
                     active
                       ? "liquid-rail-active"
-                      : "border border-transparent text-[var(--text-secondary)] hover:border-white/[0.09] hover:bg-white/[0.07] hover:text-white"
+                      : `border border-transparent ${item.tint} opacity-75 hover:opacity-100 hover:border-[var(--border-hairline)] hover:bg-[var(--obsidian-hover)]`
                   }`}
                 >
                   <Icon className="h-[19px] w-[19px]" />
                   {item.id === "broadcast" && isBroadcasting && (
-                    <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.95)] animate-pulse" />
+                    <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
                   )}
                 </button>
               );

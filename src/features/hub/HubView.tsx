@@ -133,7 +133,7 @@ export function HubView({ monitors, onTriggerCapture }: HubViewProps) {
           <div className="space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-primary)]/30 bg-[var(--accent-primary-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent-primary-soft)]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-primary)] shadow-[0_0_8px_var(--accent-primary-glow)]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-primary)]" />
                 Capture Studio • Local OCR
               </span>
 
@@ -194,7 +194,7 @@ export function HubView({ monitors, onTriggerCapture }: HubViewProps) {
                   onTriggerCapture("fullscreen");
                 }
               }}
-              className="group flex flex-col justify-between rounded-xl border border-white/[0.09] bg-black/35 p-3 hover:border-[var(--accent-primary)]/45 hover:bg-white/[0.06] transition cursor-pointer"
+              className="group flex flex-col justify-between rounded-xl border border-white/[0.09] bg-black/35 p-3 hover:border-[var(--accent-primary)]/45 hover:bg-white/[0.06] transition-[border-color] cursor-pointer"
             >
               <div className="flex items-center justify-between gap-1.5">
                 <Monitor className="h-4 w-4 text-sky-300" />
@@ -244,7 +244,7 @@ export function HubView({ monitors, onTriggerCapture }: HubViewProps) {
             <button
               type="button"
               onClick={() => onTriggerCapture("scroll")}
-              className="group flex flex-col justify-between rounded-xl border border-white/[0.09] bg-black/35 p-3 text-left hover:border-[var(--accent-primary)]/45 hover:bg-white/[0.06] transition cursor-pointer"
+              className="group flex flex-col justify-between rounded-xl border border-white/[0.09] bg-black/35 p-3 text-left hover:border-[var(--accent-primary)]/45 hover:bg-white/[0.06] transition-[border-color] cursor-pointer"
             >
               <div className="flex items-center justify-between gap-1.5">
                 <ScrollText className="h-4 w-4 text-blue-300" />
@@ -259,7 +259,7 @@ export function HubView({ monitors, onTriggerCapture }: HubViewProps) {
             <button
               type="button"
               onClick={() => onTriggerCapture("ocr")}
-              className="group flex flex-col justify-between rounded-xl border border-white/[0.09] bg-black/35 p-3 text-left hover:border-[var(--accent-primary)]/45 hover:bg-white/[0.06] transition cursor-pointer"
+              className="group flex flex-col justify-between rounded-xl border border-white/[0.09] bg-black/35 p-3 text-left hover:border-[var(--accent-primary)]/45 hover:bg-white/[0.06] transition-[border-color] cursor-pointer"
             >
               <div className="flex items-center justify-between gap-1.5">
                 <ScanText className="h-4 w-4 text-[var(--accent-primary-soft)]" />
@@ -307,7 +307,7 @@ export function HubView({ monitors, onTriggerCapture }: HubViewProps) {
                     <div className="h-1.5 w-1/2 rounded-full bg-[var(--accent-primary)]/25" />
                   </div>
                 </div>
-                <div className="absolute bottom-1 right-3 h-10 w-16 rounded-md border border-[var(--accent-primary)]/75 bg-gradient-to-br from-cyan-950/90 to-slate-950 shadow-[0_0_18px_-3px_var(--accent-primary-glow)] flex items-center justify-center">
+                <div className="absolute bottom-1 right-3 h-10 w-16 rounded-md border border-[var(--accent-primary)]/70 bg-gradient-to-br from-rose-950/75 to-slate-950 shadow-md flex items-center justify-center">
                   <Video className="h-3.5 w-3.5 text-[var(--accent-primary-soft)]" />
                 </div>
               </div>
@@ -451,7 +451,7 @@ export function HubView({ monitors, onTriggerCapture }: HubViewProps) {
 
         {recentCaptures.length === 0 ? (
           <div className="obsidian-panel flex flex-col items-center justify-center rounded-2xl py-10 text-center">
-            <ImageIcon className="h-8 w-8 text-white/20" />
+            <ImageIcon className="h-8 w-8 text-[var(--text-muted)]/45" />
             <p className="mt-2.5 max-w-md text-xs text-[var(--text-secondary)]">
               {t("hub.emptyRecent")}
             </p>
