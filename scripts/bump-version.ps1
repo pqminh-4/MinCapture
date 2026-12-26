@@ -31,12 +31,18 @@ $tauriRaw = [System.IO.File]::ReadAllText($tauriConfPath)
 $tauriNext = [regex]::Replace($tauriRaw, '("version"\s*:\s*")[^"]+(")', "`${1}$clean`${2}", 1)
 [System.IO.File]::WriteAllText($tauriConfPath, $tauriNext, $utf8NoBom)
 
-# 4. src/stores/useAppStore.ts (frontend fallback appVersion)
+# 4. src/stores/useAppStore.ts & src/lib/tauri-runtime.ts (frontend fallback appVersion)
 $appStorePath = Join-Path $repoRoot "src\stores\useAppStore.ts"
 if (Test-Path $appStorePath) {
     $storeRaw = [System.IO.File]::ReadAllText($appStorePath)
     $storeNext = [regex]::Replace($storeRaw, '(appVersion:\s*")[^"]+(")', "`${1}$clean`${2}", 1)
     [System.IO.File]::WriteAllText($appStorePath, $storeNext, $utf8NoBom)
+}
+$runtimePath = Join-Path $repoRoot "src\lib\tauri-runtime.ts"
+if (Test-Path $runtimePath) {
+    $rtRaw = [System.IO.File]::ReadAllText($runtimePath)
+    $rtNext = [regex]::Replace($rtRaw, '(PREVIEW_APP_VERSION\s*=\s*")[^"]+(")', "`${1}$clean`${2}", 1)
+    [System.IO.File]::WriteAllText($runtimePath, $rtNext, $utf8NoBom)
 }
 
 # 5. Refresh workspace Cargo.lock
@@ -63,9 +69,10 @@ Write-Host "  - Cargo.lock"
 Write-Host "  - package.json"
 Write-Host "  - src-tauri/tauri.conf.json"
 Write-Host "  - src/stores/useAppStore.ts"
+Write-Host "  - src/lib/tauri-runtime.ts"
 Write-Host ""
 Write-Host "Next steps to publish a release:" -ForegroundColor Cyan
-Write-Host "  git add Cargo.toml Cargo.lock package.json src-tauri/tauri.conf.json src/stores/useAppStore.ts"
+Write-Host "  git add Cargo.toml Cargo.lock package.json src-tauri/tauri.conf.json src/stores/useAppStore.ts src/lib/tauri-runtime.ts"
 Write-Host "  git commit -m `"chore(release): bump version to v$clean`""
 Write-Host "  git tag v$clean"
 Write-Host "  git push origin main --tags"
