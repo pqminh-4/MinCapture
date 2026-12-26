@@ -403,7 +403,7 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
           <button
             onClick={() => refreshDevices()}
             title="Refresh Displays / Windows / Webcams / Audio Devices"
-            className="liquid-pill flex h-8 w-8 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:border-[var(--accent-primary)]/40 hover:text-white transition cursor-pointer"
+            className="liquid-pill flex h-8 w-8 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:border-[var(--accent-primary)]/40 hover:text-[var(--text-primary)] transition-[border-color] cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5" />
           </button>
@@ -411,7 +411,7 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
           <button
             onClick={() => setOutputOpen(true)}
             title={t("broadcast.outputSettings")}
-            className="liquid-pill inline-flex h-8 items-center gap-1.5 rounded-xl px-2.5 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent-primary)]/40 hover:text-white transition cursor-pointer"
+            className="liquid-pill inline-flex h-8 items-center gap-1.5 rounded-xl px-2.5 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent-primary)]/40 hover:text-[var(--text-primary)] transition-[border-color] cursor-pointer"
           >
             <Settings2 className="h-3.5 w-3.5 text-[var(--accent-primary-soft)]" />
             <span className="hidden lg:inline">{t("broadcast.outputSettings")}</span>

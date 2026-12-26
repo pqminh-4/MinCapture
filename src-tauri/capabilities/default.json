@@ -21,6 +21,7 @@
     "core:event:default",
     "dialog:default",
     "opener:default",
-    "autostart:default"
+    "autostart:default",
+    "notification:default"
   ]
 }

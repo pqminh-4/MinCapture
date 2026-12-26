@@ -230,8 +230,11 @@ export function MainApp() {
 
       register<CaptureRecord>("mincapture://recording-saved", async (payload) => {
         await refreshLibrary();
-        setActiveCapture(payload, true);
-        await api.showMainWindow();
+        const openStudio = useAppStore.getState().settings?.openStudioAfterCapture ?? true;
+        setActiveCapture(payload, openStudio);
+        if (openStudio) {
+          await api.showMainWindow();
+        }
         pushToast(i18n.t("toast.recordSaved"), "success");
       }),
 

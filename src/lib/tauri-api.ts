@@ -318,6 +318,14 @@ export const api = {
     callTauri<BroadcastRuntimeStatus>("broadcast_start_virtual_cam"),
   broadcastStopVirtualCam: () =>
     callTauri<BroadcastRuntimeStatus>("broadcast_stop_virtual_cam"),
+  broadcastFetchPreviewFrame: (target: "program" | "preview", sinceSeq: number) =>
+    callTauri<ArrayBuffer>(
+      "broadcast_fetch_preview_frame",
+      { target, sinceSeq },
+      () => new ArrayBuffer(0)
+    ),
+  broadcastSetPreviewVisible: (visible: boolean) =>
+    callTauri<void>("broadcast_set_preview_visible", { visible }, () => undefined),
   openBroadcastPopout: () =>
     callTauri<void>("open_broadcast_popout", undefined, () => undefined),
   closeBroadcastPopout: () =>
