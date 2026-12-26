@@ -52,7 +52,7 @@ export function safeGetCurrentWindow(): TauriWindow | null {
   }
 }
 
-export const PREVIEW_APP_VERSION = "0.2.0";
+export const PREVIEW_APP_VERSION = "0.5.0";
 
 export function createPreviewSettings(): AppSettings {
   let storedTheme: string = "dark";

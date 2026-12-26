@@ -64,12 +64,19 @@ jobs:
           cargo test --workspace
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Verify zero MinDesign / legacy vendor coupling
+      - name: Verify zero legacy vendor coupling
         shell: pwsh
         run: |
-          $matches = git grep -n -E "vendor/mindesign|minstudio-ui|minstudio-gpui|minstudio-tokens|minstudio-aether"
+          $pattern = @(
+            'vendor/' + 'mindesign',
+            'minstudio-' + 'ui',
+            'minstudio-' + 'gpui',
+            'minstudio-' + 'tokens',
+            'minstudio-' + 'aether'
+          ) -join '|'
+          $matches = git grep -n -E $pattern
           if ($LASTEXITCODE -eq 0 -and $matches) {
-            Write-Error "Forbidden MinDesign vendor references found:`n$matches"
+            Write-Error "Forbidden vendor references found:`n$matches"
             exit 1
           }
           Write-Host "Decoupling audit passed (0 matches)."

@@ -82,7 +82,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   quickRecorder: null,
   delaySeconds: 0,
   themeMode: readStoredThemeMode(),
-  appVersion: "0.2.0",
+  appVersion: "0.5.0",
   availableUpdate: null,
   updateModalOpen: false,
   updateProgress: null,
