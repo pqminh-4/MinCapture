@@ -330,13 +330,13 @@ pub async fn broadcast_stop_virtual_cam(
 
 #[tauri::command]
 pub fn open_broadcast_popout(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    let alpha = state
+    let (alpha, theme_mode) = state
         .settings
         .read()
-        .map(|s| s.glass_alpha)
-        .unwrap_or(205);
+        .map(|s| (s.glass_alpha, s.theme_mode.clone()))
+        .unwrap_or_else(|_| (205, "dark".to_string()));
     if let Some(win) = app.get_webview_window("broadcast") {
-        let _ = vibrancy::apply_obsidian_glass(&win, alpha);
+        let _ = vibrancy::apply_obsidian_glass(&win, alpha, &theme_mode);
         let _ = win.unminimize();
         let _ = win.show();
         let _ = win.set_focus();

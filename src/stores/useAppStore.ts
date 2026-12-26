@@ -1,6 +1,12 @@
 import { create } from "zustand";
 import i18n from "../i18n";
 import { api } from "../lib/tauri-api";
+import {
+  applySettingsToDocument,
+  applySurfaceTheme,
+  readStoredThemeMode,
+  type ThemeMode,
+} from "../lib/window-sync";
 import type {
   AppSettings,
   CaptureRecord,
@@ -30,6 +36,7 @@ interface AppStore {
   systemReport: SystemComponentsReport | null;
   quickRecorder: RecordingStatePayload | null;
   delaySeconds: number;
+  themeMode: ThemeMode;
   appVersion: string;
   availableUpdate: UpdateCheckResult | null;
   updateModalOpen: boolean;
@@ -44,6 +51,7 @@ interface AppStore {
   openSettingsSection: (section: SettingsSection) => void;
   setSettingsSection: (section: SettingsSection) => void;
   setDelaySeconds: (sec: number) => void;
+  setThemeMode: (mode: ThemeMode) => Promise<void>;
   setActiveCapture: (capture: CaptureRecord | null, switchToStudio?: boolean) => void;
   setQuickRecorder: (state: RecordingStatePayload | null) => void;
   setSystemReport: (report: SystemComponentsReport | null) => void;
@@ -63,18 +71,6 @@ interface AppStore {
   updateSettings: (next: AppSettings) => Promise<void>;
 }
 
-function applyThemeAppearance(settings: AppSettings) {
-  document.documentElement.setAttribute(
-    "data-accent",
-    settings.accentTheme || "cyber-cyan"
-  );
-  const clamped = Math.max(140, Math.min(245, settings.glassAlpha || 214));
-  const alpha = (clamped / 255).toFixed(3);
-  document.documentElement.style.setProperty("--shell-alpha", alpha);
-  const lang = settings.language || "vi";
-  document.documentElement.lang = lang.startsWith("vi") ? "vi" : "en";
-}
-
 export const useAppStore = create<AppStore>((set, get) => ({
   activeTab: "hub",
   settingsSection: "general",
@@ -85,7 +81,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
   systemReport: null,
   quickRecorder: null,
   delaySeconds: 0,
-  appVersion: "0.1.0",
+  themeMode: readStoredThemeMode(),
+  appVersion: "0.2.0",
   availableUpdate: null,
   updateModalOpen: false,
   updateProgress: null,
@@ -106,6 +103,14 @@ export const useAppStore = create<AppStore>((set, get) => ({
       void get()
         .updateSettings({ ...cur, delaySeconds: sec })
         .catch(() => {});
+    }
+  },
+  setThemeMode: async (mode) => {
+    applySurfaceTheme(mode);
+    set({ themeMode: mode });
+    const cur = get().settings;
+    if (cur) {
+      await get().updateSettings({ ...cur, themeMode: mode });
     }
   },
   setActiveCapture: (capture, switchToStudio = true) =>
@@ -199,11 +204,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
   bootstrap: async () => {
     try {
       const settings = await api.getSettings();
-      if (settings.language) {
-        await i18n.changeLanguage(settings.language);
-      }
-      applyThemeAppearance(settings);
-      set({ settings, delaySeconds: settings.delaySeconds || 0 });
+      applySettingsToDocument(settings);
+      set({
+        settings,
+        delaySeconds: settings.delaySeconds || 0,
+        themeMode: (settings.themeMode as ThemeMode) || "dark",
+      });
       await get().refreshLibrary();
       // Non-blocking background hardware/GPU probe for real Hub & Titlebar telemetry
       void get().refreshSystemReport();
@@ -243,10 +249,11 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   updateSettings: async (next) => {
     const saved = await api.saveSettings(next);
-    if (saved.language) {
-      await i18n.changeLanguage(saved.language);
-    }
-    applyThemeAppearance(saved);
-    set({ settings: saved, delaySeconds: saved.delaySeconds || 0 });
+    applySettingsToDocument(saved);
+    set({
+      settings: saved,
+      delaySeconds: saved.delaySeconds || 0,
+      themeMode: (saved.themeMode as ThemeMode) || "dark",
+    });
   },
 }));

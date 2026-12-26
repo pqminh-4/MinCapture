@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { safeListen } from "../../lib/tauri-runtime";
 import {
   Search,
   Star,
@@ -133,9 +133,9 @@ export function LibraryView() {
       setThumbRev((r) => r + 1);
       void loadPage(0, false);
     };
-    const u1 = listen("mincapture://library-updated", refreshNow);
-    const u2 = listen("mincapture://capture-committed", refreshNow);
-    const u3 = listen("mincapture://capture-ocr-updated", refreshNow);
+    const u1 = safeListen("mincapture://library-updated", refreshNow);
+    const u2 = safeListen("mincapture://capture-committed", refreshNow);
+    const u3 = safeListen("mincapture://capture-ocr-updated", refreshNow);
     return () => {
       cancelled = true;
       u1.then((u) => u()).catch(() => {});
@@ -496,7 +496,7 @@ export function LibraryView() {
               </h3>
               <button
                 onClick={() => setEditing(null)}
-                className="rounded-lg p-1 text-white/50 hover:bg-white/10 hover:text-white cursor-pointer"
+                className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>

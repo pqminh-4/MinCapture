@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
 import {
   Pause,
   Play,
@@ -14,6 +13,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/tauri-api";
+import { safeListen } from "../../lib/tauri-runtime";
 import { useSyncWindowSettings } from "../../lib/window-sync";
 import type { RecorderHelpersEvent, RecordingStatePayload } from "../../lib/types";
 
@@ -82,19 +82,19 @@ export function RecorderHudWindow() {
       })
       .catch(() => {});
 
-    const unState = listen<RecordingStatePayload>(
+    const unState = safeListen<RecordingStatePayload>(
       "mincapture://recorder-state",
       (ev) => {
         if (!cancelled) syncState(ev.payload);
       }
     );
-    const unLevels = listen<AudioLevelsPayload>(
+    const unLevels = safeListen<AudioLevelsPayload>(
       "mincapture://audio-levels",
       (ev) => {
         if (!cancelled) setLevels(ev.payload);
       }
     );
-    const unHelpers = listen<RecorderHelpersEvent>(
+    const unHelpers = safeListen<RecorderHelpersEvent>(
       "mincapture://recorder-helpers",
       (ev) => {
         if (!cancelled) {
@@ -211,11 +211,11 @@ export function RecorderHudWindow() {
         </div>
       </div>
 
-      {/* Live Dual Liquid Cyan / Sapphire VU Meters */}
+      {/* Live Dual Studio Slate / Emerald VU Meters */}
       <div className="flex flex-col gap-1 w-16">
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-sunken)]">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-300 shadow-[0_0_8px_rgba(34,211,238,0.6)] transition-[width] duration-75"
+            className="h-full rounded-full bg-gradient-to-r from-[#4c688a] to-[#6882a4] transition-[width] duration-75"
             style={{
               width: `${
                 state.systemMuted || sysAudioDisabled
@@ -225,9 +225,9 @@ export function RecorderHudWindow() {
             }}
           />
         </div>
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-sunken)]">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-cyan-300 shadow-[0_0_8px_rgba(16,185,129,0.55)] transition-[width] duration-75"
+            className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-[width] duration-75"
             style={{
               width: `${
                 state.micMuted || micAudioDisabled

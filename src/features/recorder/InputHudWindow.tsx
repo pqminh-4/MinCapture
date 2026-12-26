@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { safeListen } from "../../lib/tauri-runtime";
 import { useSyncWindowSettings } from "../../lib/window-sync";
 import type { InputEventPayload } from "../../lib/types";
 
@@ -34,7 +34,7 @@ export function InputHudWindow() {
       timersRef.current.add(tid);
     };
 
-    const unlisten = listen<InputEventPayload>(
+    const unlisten = safeListen<InputEventPayload>(
       "mincapture://input-event",
       (ev) => {
         if (cancelled) return;

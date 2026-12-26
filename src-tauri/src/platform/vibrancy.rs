@@ -1,14 +1,30 @@
 use tauri::WebviewWindow;
 
 #[cfg(target_os = "windows")]
-pub fn apply_obsidian_glass(window: &WebviewWindow, alpha: u8) -> Result<(), String> {
-    use windows::Win32::Foundation::HWND;
+pub fn apply_obsidian_glass(
+    window: &WebviewWindow,
+    alpha: u8,
+    theme_mode: &str,
+) -> Result<(), String> {
+    use windows::Win32::Foundation::{BOOL, HWND};
     use windows::Win32::Graphics::Dwm::{
-        DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+        DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
+        DWMWCP_ROUND,
     };
 
-    // Apply native Windows 11 Acrylic with deep smoked obsidian tint
-    let _ = window_vibrancy::apply_acrylic(window, Some((10, 12, 18, alpha)));
+    let is_light = match theme_mode {
+        "light" => true,
+        "dark" => false,
+        _ => matches!(window.theme(), Ok(tauri::Theme::Light)),
+    };
+
+    // Match Sequoia Dark Charcoal (#121419) or Warm Porcelain Light (#F7F5F4)
+    let tint = if is_light {
+        (247, 245, 244, alpha)
+    } else {
+        (18, 20, 25, alpha)
+    };
+    let _ = window_vibrancy::apply_acrylic(window, Some(tint));
 
     if let Ok(hwnd) = window.hwnd() {
         unsafe {
@@ -19,13 +35,24 @@ pub fn apply_obsidian_glass(window: &WebviewWindow, alpha: u8) -> Result<(), Str
                 &pref as *const _ as *const _,
                 std::mem::size_of_val(&pref) as u32,
             );
+            let dark_mode = BOOL(if is_light { 0 } else { 1 });
+            let _ = DwmSetWindowAttribute(
+                HWND(hwnd.0),
+                DWMWA_USE_IMMERSIVE_DARK_MODE,
+                &dark_mode as *const _ as *const _,
+                std::mem::size_of_val(&dark_mode) as u32,
+            );
         }
     }
     Ok(())
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn apply_obsidian_glass(_window: &WebviewWindow, _alpha: u8) -> Result<(), String> {
+pub fn apply_obsidian_glass(
+    _window: &WebviewWindow,
+    _alpha: u8,
+    _theme_mode: &str,
+) -> Result<(), String> {
     Ok(())
 }
 
@@ -159,7 +186,11 @@ pub fn set_window_rect_physical(
 }
 
 #[cfg(target_os = "windows")]
-pub fn set_window_opacity_native(window: &WebviewWindow, opacity: f32) -> Result<(), String> {
+pub fn set_window_opacity_native(
+    window: &WebviewWindow,
+    opacity: f32,
+    theme_mode: &str,
+) -> Result<(), String> {
     use windows::Win32::Foundation::{COLORREF, HWND};
     use windows::Win32::UI::WindowsAndMessaging::{
         GetWindowLongW, SetLayeredWindowAttributes, SetWindowLongW, GWL_EXSTYLE, LWA_ALPHA,
@@ -172,7 +203,7 @@ pub fn set_window_opacity_native(window: &WebviewWindow, opacity: f32) -> Result
     if clamped < 0.99 {
         let _ = window_vibrancy::clear_acrylic(window);
     } else {
-        let _ = apply_obsidian_glass(window, 190);
+        let _ = apply_obsidian_glass(window, 190, theme_mode);
     }
 
     let hwnd_raw = window.hwnd().map_err(|e| e.to_string())?;
@@ -189,7 +220,11 @@ pub fn set_window_opacity_native(window: &WebviewWindow, opacity: f32) -> Result
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn set_window_opacity_native(_window: &WebviewWindow, _opacity: f32) -> Result<(), String> {
+pub fn set_window_opacity_native(
+    _window: &WebviewWindow,
+    _opacity: f32,
+    _theme_mode: &str,
+) -> Result<(), String> {
     Ok(())
 }
 

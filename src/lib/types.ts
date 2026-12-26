@@ -40,6 +40,7 @@ export interface AppSettings {
   openStudioAfterCapture: boolean;
   glassAlpha: number;
   accentTheme: "cyber-cyan" | "quantum-violet" | "titanium-gold" | string;
+  themeMode?: "dark" | "light" | "system" | string;
   uiThemeV2Migrated?: boolean;
   launchAtStartup: boolean;
   minimizeToTray: boolean;

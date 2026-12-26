@@ -1,4 +1,4 @@
-name: Publish Release (Windows Native)
+name: Publish Release (Windows Tauri v2)
 
 on:
   push:
@@ -29,11 +29,8 @@ jobs:
 
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
-
-      - name: Setup .NET 10 SDK
-        uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "10.0.x"
+          components: clippy
 
       - name: Rust build cache
         uses: swatinem/rust-cache@v2
@@ -47,88 +44,46 @@ jobs:
         shell: pwsh
         run: pnpm run build:vcam
 
-      - name: Run full workspace quality gate (Rust workspace, .NET tests, TS/Vitest)
+      - name: Run full workspace quality gate (Clippy, Cargo test, Vitest, Vite)
         shell: pwsh
         run: |
-          cargo test --workspace --lib
+          cargo clippy --workspace --all-targets -- -D warnings
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (Test-Path "./native-ui/MinCapture.App.Tests/MinCapture.App.Tests.csproj") {
-            dotnet test ./native-ui/MinCapture.App.Tests/MinCapture.App.Tests.csproj -c Release
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+          cargo test --workspace
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pnpm test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          pnpm build
+          pnpm run build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Ensure NSIS is available
+      - name: Build Tauri v2 Windows bundles (workflow_dispatch dry-run)
+        if: "!startsWith(github.ref, 'refs/tags/v')"
         shell: pwsh
         run: |
-          if (-not (Get-Command makensis -ErrorAction SilentlyContinue) -and -not (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) {
-            choco install nsis -y
-          }
-
-      - name: Build Windows 11 Native Release & NSIS Installer
-        shell: pwsh
-        run: |
-          powershell -ExecutionPolicy Bypass -File ./scripts/build-native-release.ps1 -SkipTests
+          pnpm tauri build --bundles nsis,msi
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Sign Native Installer (Ed25519 Minisign) & generate latest-native.json
-        shell: pwsh
+      - name: Build, sign and publish Tauri v2 release (NSIS, MSI & Ed25519 latest.json)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: tauri-apps/tauri-action@v0
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          $cargoRaw = [System.IO.File]::ReadAllText("./Cargo.toml")
-          $ver = [regex]::Match($cargoRaw, '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
-          $setup = "./dist-native/MinCapture_Native_${ver}_x64-setup.exe"
-          if (-not (Test-Path $setup)) { throw "Missing native setup: $setup" }
-
-          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
-            pnpm tauri signer sign --app-version $ver $setup
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            $sigPath = "$setup.sig"
-            if (-not (Test-Path $sigPath)) { throw "Missing signature file: $sigPath" }
-            $sigText = ([System.IO.File]::ReadAllText($sigPath)).Trim()
-            $pubDate = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-            $downloadUrl = "https://github.com/${{ github.repository }}/releases/download/v${ver}/MinCapture_Native_${ver}_x64-setup.exe"
-            $manifest = @{
-              version = $ver
-              notes = "MinCapture Native v${ver} — Windows 11 Avalonia Native UI, DX12 Broadcast Studio, DirectShow Virtual Camera & Ed25519 Auto-Updater"
-              pub_date = $pubDate
-              platforms = @{
-                "windows-x86_64" = @{
-                  signature = $sigText
-                  url = $downloadUrl
-                }
-              }
-            } | ConvertTo-Json -Depth 5
-            $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-            [System.IO.File]::WriteAllText("./dist-native/latest-native.json", $manifest, $utf8NoBom)
-          } else {
-            Write-Warning "TAURI_SIGNING_PRIVATE_KEY not configured; skipping Ed25519 manifest generation."
-          }
-
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/v')
         with:
-          name: "MinCapture ${{ github.ref_name }}"
-          body: |
-            ## MinCapture ${{ github.ref_name }} — Windows 11 Native Release
+          tagName: v__VERSION__
+          releaseName: "MinCapture v__VERSION__"
+          releaseBody: |
+            ## MinCapture v__VERSION__ — Studio Crimson Craft (Tauri v2 Windows Release)
 
             ### Điểm nổi bật
-            - **Giao diện Windows 11 Native (Avalonia 11 / .NET 10, không WebView2)**: Khởi động tức thì, nền kính lỏng DWM Acrylic, hỗ trợ song ngữ Tiếng Việt / English và Command Palette (`Ctrl+K`).
-            - **Skia Annotation Studio & Beautify**: Làm mờ Gaussian Blur thật, Pixelate Mosaic, Che đen Redact, chọn/di chuyển/co giãn/xóa nét vẽ, nhập chữ đa dòng inline, cắt ảnh không phá hủy hoàn tác được, Zoom/Pan, 6 nền Beautify + khung cửa sổ macOS/Win11 và xuất RGBA8 trực tiếp sang Rust.
-            - **Broadcast Studio DX12 Zero-JPEG 60 FPS & Virtual Camera 64-bit**: Đầy đủ 7 loại nguồn, Source Filters (Chroma Key, chỉnh màu, viền, bo góc, xoay), Audio DSP (RNNoise AI, Gate, Compressor, Limiter, 4-Track Matrix), Output/RTMP Settings (ẩn Stream Key) và bộ lọc DirectShow 64-bit (`mincapture-vcam64.dll`) tương thích Zoom/Chrome/OBS.
-            - **Quay màn hình nhanh 60 FPS & Video Trimmer**: Khắc phục hoàn toàn lỗi WASAPI audio, thêm Webcam PiP, Input HUD sóng click chuột toàn màn hình, và trình cắt video xuất MP4 / GIF 2-Pass / Animated WebP.
-            - **Local Offline OCR & Tìm kiếm SQLite FTS5**: Sửa lỗi `ort::Environment` & WinRT clamp, xác thực `manifest.json` + SHA-256, quét OCR trực tiếp trên PinWindow.
-            - **Bảo mật & Tự động cập nhật**: Ghim FFmpeg 7.1.1 kèm SHA-256 + giải nén `zip` thuần Rust; tích hợp **Native Auto-Updater Ed25519 (Minisign)** ngay trong `mincapture-core`; bộ cài NSIS `perMachine` (Admin UAC) tự động đăng ký Virtual Camera và đóng gói sẵn `DirectML.dll` + MSVC CRT.
+            - **Giao diện Studio Crimson & Warm Porcelain Light (`Tauri v2` + React 19)**: Đồng bộ Dark / Light / System trên toàn bộ 7 cửa sổ, nhận diện `MinLogo v2.0` và Command Palette (`Ctrl+K`).
+            - **6 chế độ chụp & Annotation Studio**: Chụp vùng kính lúp 8x đa DPI, Toàn màn hình đa màn hình, Chụp cuộn dài, OCR cục bộ PP-OCRv5 + SQLite FTS5, Eyedropper OKLCH, Ghim nổi Pin-to-Screen, chú thích vector + Beautify.
+            - **Broadcast Studio `wgpu` DX12 60 FPS & Virtual Camera 64-bit**: 7 loại nguồn, Studio Mode T-Bar, Chroma Key WGSL, Audio DSP 4-Track (RNNoise, Gate, Compressor, Limiter), Replay Buffer, RTMP và `mincapture-vcam64.dll` tự đăng ký qua NSIS.
+            - **Tự động cập nhật ký số Ed25519**: Tích hợp `tauri-plugin-updater` đối chiếu `latest.json`.
 
             ### Hướng dẫn cài đặt
-            - Tải `MinCapture_Native_*_x64-setup.exe` và chạy để cài đặt toàn máy (tự động đăng ký **MinCapture Virtual Camera** 64-bit).
-          files: |
-            dist-native/MinCapture_Native_*_x64-setup.exe
-            dist-native/MinCapture_Native_*_x64-setup.exe.sig
-            dist-native/latest-native.json
+            - Tải `MinCapture___VERSION___x64-setup.exe` (NSIS — tự động đăng ký **MinCapture Virtual Camera** 64-bit) hoặc gói `.msi`.
+          releaseDraft: false
+          prerelease: false
+          updaterJsonPreferNsis: true

@@ -25,13 +25,11 @@ imageproc = "0.25"
 arboard = "3.4"
 rxing = "0.8"
 
-# Local Offline OCR (ONNX Runtime), Secure Archive Extraction & Native Ed25519 Auto-Updater
+# Local Offline OCR (ONNX Runtime) & Secure Archive Extraction
 ort = "2.0.0-rc.15"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots"] }
 sha2 = "0.10"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
-minisign-verify = "0.3"
-semver = "1"
 
 # OBS-Class Broadcast Engine (GPU Compositor, Text Rendering, AI Audio DSP)
 wgpu = "24"

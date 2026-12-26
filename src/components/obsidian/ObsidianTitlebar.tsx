@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Minus, Square, Copy, X, Globe, Search, ArrowUpCircle, Sun, Moon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ObsidianApertureLogo, KbdShortcut } from "./GlassPrimitives";
 import { useAppStore } from "../../stores/useAppStore";
 import { useBroadcastStore } from "../../stores/useBroadcastStore";
 import { api } from "../../lib/tauri-api";
+import { safeGetCurrentWindow } from "../../lib/tauri-runtime";
+import { resolveSurfaceTheme } from "../../lib/window-sync";
 
 export function ObsidianTitlebar({
   onOpenCommandPalette,
@@ -21,36 +22,17 @@ export function ObsidianTitlebar({
   const availableUpdate = useAppStore((s) => s.availableUpdate);
   const setUpdateModalOpen = useAppStore((s) => s.setUpdateModalOpen);
   const updateSettings = useAppStore((s) => s.updateSettings);
+  const themeMode = useAppStore((s) => s.themeMode);
+  const setThemeMode = useAppStore((s) => s.setThemeMode);
   const openSettingsSection = useAppStore((s) => s.openSettingsSection);
   const broadcastStatus = useBroadcastStore((s) => s.status);
   const broadcastProject = useBroadcastStore((s) => s.project);
   const [maximized, setMaximized] = useState(false);
-  const [surfaceTheme, setSurfaceTheme] = useState<"dark" | "light">(() => {
-    try {
-      return window.localStorage.getItem("mincapture-theme") === "light" ? "light" : "dark";
-    } catch {
-      return "dark";
-    }
-  });
 
-  useEffect(() => {
-    document.documentElement.setAttribute("data-theme", surfaceTheme);
-    document.documentElement.classList.toggle("dark", surfaceTheme === "dark");
-    try {
-      window.localStorage.setItem("mincapture-theme", surfaceTheme);
-    } catch {
-      // ignore
-    }
-  }, [surfaceTheme]);
+  const surfaceTheme = resolveSurfaceTheme(settings?.themeMode ?? themeMode);
 
   // Memoize Tauri window handle safely (allows graceful browser preview outside Tauri runtime)
-  const appWin = useMemo(() => {
-    try {
-      return getCurrentWindow();
-    } catch {
-      return null;
-    }
-  }, []);
+  const appWin = useMemo(() => safeGetCurrentWindow(), []);
 
   useEffect(() => {
     if (!appWin) return;
@@ -112,7 +94,7 @@ export function ObsidianTitlebar({
         className="flex items-center gap-2.5 pointer-events-none"
       >
         <ObsidianApertureLogo size={26} recording={isLive} />
-        <span className="text-[14px] font-semibold tracking-tight text-white">
+        <span className="text-[14px] font-semibold tracking-tight text-[var(--text-primary)]">
           {t("app.name")}
         </span>
       </div>
@@ -213,8 +195,10 @@ export function ObsidianTitlebar({
 
         <button
           type="button"
-          onClick={() => setSurfaceTheme((m) => (m === "dark" ? "light" : "dark"))}
-          title={surfaceTheme === "dark" ? "Warm Porcelain Light" : "Studio Dark"}
+          onClick={() =>
+            void setThemeMode(surfaceTheme === "dark" ? "light" : "dark").catch(() => {})
+          }
+          title={surfaceTheme === "dark" ? t("settings.themeLight") : t("settings.themeDark")}
           className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--obsidian-panel)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
         >
           {surfaceTheme === "dark" ? (

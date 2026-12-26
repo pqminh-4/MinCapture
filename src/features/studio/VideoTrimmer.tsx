@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { safeListen } from "../../lib/tauri-runtime";
 import {
   Play,
   Pause,
@@ -51,7 +51,7 @@ export function VideoTrimmer({ capture }: { capture: CaptureRecord }) {
 
   useEffect(() => {
     let cancelled = false;
-    const unlisten = listen<ExportProgressEvent>(
+    const unlisten = safeListen<ExportProgressEvent>(
       "mincapture://export-progress",
       (ev) => {
         if (cancelled) return;

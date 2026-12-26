@@ -1,8 +1,9 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./i18n";
 import "./styles/globals.css";
+import { safeGetCurrentWindow } from "./lib/tauri-runtime";
+import { applySurfaceTheme, readStoredThemeMode } from "./lib/window-sync";
 
 import { MainApp } from "./App";
 import { OverlayWindow } from "./features/overlay/OverlayWindow";
@@ -11,6 +12,9 @@ import { WebcamWindow } from "./features/recorder/WebcamWindow";
 import { InputHudWindow } from "./features/recorder/InputHudWindow";
 import { PinWindow } from "./features/pin/PinWindow";
 import { BroadcastPopoutWindow } from "./features/broadcast/BroadcastPopoutWindow";
+
+// Apply persisted theme immediately on boot before React paints
+applySurfaceTheme(readStoredThemeMode());
 
 function resolveWindowComponent() {
   const params = new URLSearchParams(window.location.search);
@@ -21,12 +25,7 @@ function resolveWindowComponent() {
     return <PinWindow pinId={pinId} />;
   }
 
-  let label = "main";
-  try {
-    label = getCurrentWindow().label;
-  } catch {
-    label = "main";
-  }
+  const label = safeGetCurrentWindow()?.label ?? "main";
 
   if (label === "overlay") return <OverlayWindow />;
   if (label === "recorder-hud") return <RecorderHudWindow />;

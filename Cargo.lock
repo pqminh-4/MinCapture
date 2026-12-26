@@ -3718,7 +3718,6 @@ dependencies = [
  "directories",
  "image",
  "imageproc",
- "minisign-verify",
  "nnnoiseless",
  "nokhwa",
  "ort",
@@ -3726,7 +3725,6 @@ dependencies = [
  "reqwest 0.12.28",
  "rusqlite",
  "rxing",
- "semver",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -3739,19 +3737,6 @@ dependencies = [
  "windows-capture",
  "xcap",
  "zip",
-]
-
-[[package]]
-name = "mincapture-ffi"
-version = "0.2.0"
-dependencies = [
- "base64 0.22.1",
- "image",
- "mincapture-core",
- "serde",
- "serde_json",
- "tokio",
- "tracing-subscriber",
 ]
 
 [[package]]

@@ -3,7 +3,8 @@
  */
 
 :root,
-[data-accent="cyber-cyan"] {
+[data-accent="cyber-cyan"],
+[data-accent="aurora-glass"] {
   color-scheme: dark;
   --obsidian-void: #101216;
   --obsidian-base: #121419;
@@ -11,18 +12,27 @@
   --obsidian-rail: rgba(20, 22, 28, 0.88);
   --obsidian-sidebar: rgba(20, 22, 28, 0.86);
   --obsidian-panel: rgba(24, 27, 34, 0.86);
-  --obsidian-elevated: rgba(28, 32, 40, 0.94);
+  --obsidian-elevated: rgba(28, 32, 40, 0.95);
   --obsidian-hover: rgba(38, 43, 54, 0.88);
   --obsidian-input: rgba(15, 17, 22, 0.84);
   --obsidian-stage: #0d0f13;
 
+  /* Semantic subtle surfaces (replace ad-hoc bg-black/* hacks) */
+  --surface-subtle: rgba(0, 0, 0, 0.26);
+  --surface-sunken: rgba(0, 0, 0, 0.42);
+  --surface-control: rgba(255, 255, 255, 0.05);
+  --surface-control-hover: rgba(255, 255, 255, 0.10);
+  --scrim-backdrop: rgba(4, 6, 10, 0.62);
+
   --border-hairline: rgba(244, 240, 242, 0.09);
   --border-strong: rgba(244, 240, 242, 0.17);
   --border-specular-top: rgba(255, 255, 255, 0.11);
-  --border-specular-cyan: rgba(214, 72, 96, 0.34);
+  --border-specular-cyan: rgba(212, 69, 93, 0.36);
 
   /* Flagship Theme: Studio Crimson & Warm Slate */
   --accent-primary: #d4455d;
+  --accent-primary-grad-top: #dd5068;
+  --accent-primary-grad-bottom: #bd354d;
   --accent-primary-soft: #ea788b;
   --accent-primary-rgb: 212, 69, 93;
   --accent-on-primary: #ffffff;
@@ -78,6 +88,8 @@
 
 [data-accent="quantum-violet"] {
   --accent-primary: #7d68d8;
+  --accent-primary-grad-top: #8b77e4;
+  --accent-primary-grad-bottom: #6651c2;
   --accent-primary-soft: #a999ee;
   --accent-primary-rgb: 125, 104, 216;
   --accent-on-primary: #ffffff;
@@ -94,7 +106,7 @@
   --accent-titanium-glow: rgba(196, 181, 253, 0.20);
   --accent-titanium-bg: rgba(125, 104, 216, 0.14);
 
-  --border-specular-cyan: rgba(169, 153, 238, 0.32);
+  --border-specular-cyan: rgba(169, 153, 238, 0.34);
   --wash-1: rgba(125, 104, 216, 0.085);
   --wash-2: rgba(104, 130, 164, 0.075);
   --wash-bg-tl: #16141f;
@@ -104,6 +116,8 @@
 
 [data-accent="titanium-gold"] {
   --accent-primary: #c99440;
+  --accent-primary-grad-top: #d6a34f;
+  --accent-primary-grad-bottom: #ad7b2c;
   --accent-primary-soft: #e2b872;
   --accent-primary-rgb: 201, 148, 64;
   --accent-on-primary: #1a1207;
@@ -120,7 +134,7 @@
   --accent-titanium-glow: rgba(201, 148, 64, 0.22);
   --accent-titanium-bg: rgba(201, 148, 64, 0.14);
 
-  --border-specular-cyan: rgba(226, 184, 114, 0.32);
+  --border-specular-cyan: rgba(226, 184, 114, 0.34);
   --wash-1: rgba(201, 148, 64, 0.085);
   --wash-2: rgba(118, 136, 158, 0.070);
   --wash-bg-tl: #1a1612;
@@ -128,33 +142,48 @@
   --wash-bg-br: #13171d;
 }
 
-/* Warm Porcelain Light Mode Override */
+/* Warm Porcelain Light Mode Override (Studio Crimson Light default) */
 html[data-theme="light"] {
   color-scheme: light;
   --obsidian-void: #f5f3f2;
   --obsidian-base: #f7f5f4;
   --obsidian-shell: rgba(247, 245, 244, 0.94);
-  --obsidian-rail: rgba(255, 255, 255, 0.88);
-  --obsidian-sidebar: rgba(252, 250, 250, 0.88);
-  --obsidian-panel: rgba(255, 255, 255, 0.86);
-  --obsidian-elevated: rgba(255, 255, 255, 0.96);
-  --obsidian-hover: rgba(241, 238, 237, 0.92);
-  --obsidian-input: rgba(245, 243, 242, 0.92);
-  --obsidian-stage: #17191e;
+  --obsidian-rail: rgba(255, 255, 255, 0.90);
+  --obsidian-sidebar: rgba(252, 250, 250, 0.90);
+  --obsidian-panel: rgba(255, 255, 255, 0.88);
+  --obsidian-elevated: rgba(255, 255, 255, 0.97);
+  --obsidian-hover: rgba(240, 236, 235, 0.94);
+  --obsidian-input: rgba(244, 241, 240, 0.94);
+  --obsidian-stage: #14161b;
 
-  --border-hairline: rgba(24, 24, 30, 0.09);
-  --border-strong: rgba(24, 24, 30, 0.16);
+  --surface-subtle: rgba(24, 24, 30, 0.042);
+  --surface-sunken: rgba(24, 24, 30, 0.068);
+  --surface-control: rgba(24, 24, 30, 0.045);
+  --surface-control-hover: rgba(24, 24, 30, 0.085);
+  --scrim-backdrop: rgba(18, 20, 28, 0.42);
+
+  --border-hairline: rgba(24, 24, 30, 0.10);
+  --border-strong: rgba(24, 24, 30, 0.18);
   --border-specular-top: rgba(255, 255, 255, 0.96);
+  --border-specular-cyan: rgba(184, 51, 74, 0.34);
 
   --accent-primary: #b8334a;
-  --accent-primary-soft: #b8334a;
+  --accent-primary-grad-top: #c73c54;
+  --accent-primary-grad-bottom: #a3293f;
+  --accent-primary-soft: #a62b41;
   --accent-primary-rgb: 184, 51, 74;
   --accent-on-primary: #ffffff;
+  --accent-primary-glow: rgba(184, 51, 74, 0.22);
   --accent-primary-bg: rgba(184, 51, 74, 0.10);
 
   --accent-secondary: #4c688a;
-  --accent-secondary-soft: #4c688a;
+  --accent-secondary-soft: #3f5a7a;
+  --accent-secondary-rgb: 76, 104, 138;
   --accent-secondary-bg: rgba(76, 104, 138, 0.10);
+
+  --accent-titanium: #4c688a;
+  --accent-titanium-glow: rgba(76, 104, 138, 0.18);
+  --accent-titanium-bg: rgba(76, 104, 138, 0.11);
 
   --wash-1: rgba(184, 51, 74, 0.055);
   --wash-2: rgba(76, 104, 138, 0.055);
@@ -163,8 +192,8 @@ html[data-theme="light"] {
   --wash-bg-br: #f2f4f8;
 
   --text-primary: #17181d;
-  --text-secondary: #505766;
-  --text-muted: #767f90;
+  --text-secondary: #4b5262;
+  --text-muted: #6c7587;
 
   --shadow-obsidian:
     0 18px 44px rgba(15, 23, 42, 0.12),
@@ -178,4 +207,40 @@ html[data-theme="light"] {
   --shadow-pill:
     0 10px 26px rgba(15, 23, 42, 0.10),
     inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+/* Warm Porcelain Light + Obsidian Violet Accent */
+html[data-theme="light"][data-accent="quantum-violet"] {
+  --accent-primary: #634ec4;
+  --accent-primary-grad-top: #725dd1;
+  --accent-primary-grad-bottom: #533eb0;
+  --accent-primary-soft: #5642b3;
+  --accent-primary-rgb: 99, 78, 196;
+  --accent-on-primary: #ffffff;
+  --accent-primary-glow: rgba(99, 78, 196, 0.22);
+  --accent-primary-bg: rgba(99, 78, 196, 0.11);
+
+  --accent-titanium: #5642b3;
+  --accent-titanium-bg: rgba(99, 78, 196, 0.11);
+  --border-specular-cyan: rgba(99, 78, 196, 0.34);
+  --wash-1: rgba(99, 78, 196, 0.055);
+  --wash-bg-tl: #f6f4fa;
+}
+
+/* Warm Porcelain Light + Titanium Gold Accent */
+html[data-theme="light"][data-accent="titanium-gold"] {
+  --accent-primary: #a6741e;
+  --accent-primary-grad-top: #b88326;
+  --accent-primary-grad-bottom: #8f6216;
+  --accent-primary-soft: #8f6216;
+  --accent-primary-rgb: 166, 116, 30;
+  --accent-on-primary: #ffffff;
+  --accent-primary-glow: rgba(166, 116, 30, 0.22);
+  --accent-primary-bg: rgba(166, 116, 30, 0.12);
+
+  --accent-titanium: #8f6216;
+  --accent-titanium-bg: rgba(166, 116, 30, 0.12);
+  --border-specular-cyan: rgba(166, 116, 30, 0.34);
+  --wash-1: rgba(166, 116, 30, 0.06);
+  --wash-bg-tl: #faf7f0;
 }

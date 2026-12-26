@@ -9,17 +9,13 @@
     "preview": "vite preview",
     "test": "vitest run",
     "build:vcam": "powershell -ExecutionPolicy Bypass -File ./scripts/build-vcam.ps1",
-    "dev:native": "dotnet run --project ./native-ui/MinCapture.App/MinCapture.App.csproj",
-    "build:native": "powershell -ExecutionPolicy Bypass -File ./scripts/build-native-release.ps1",
     "tauri": "tauri"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-autostart": "^2.5.0",
     "@tauri-apps/plugin-dialog": "^2.6.0",
-    "@tauri-apps/plugin-fs": "^2.4.0",
     "@tauri-apps/plugin-global-shortcut": "^2.3.0",
-    "@tauri-apps/plugin-notification": "^2.3.0",
     "@tauri-apps/plugin-opener": "^2.5.0",
     "i18next": "^25.0.0",
     "lucide-react": "^0.511.0",

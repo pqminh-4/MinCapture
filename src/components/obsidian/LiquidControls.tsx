@@ -60,10 +60,10 @@ export function LiquidToggle({
         if (!disabled) onChange(!checked);
       }}
       style={checked ? activeTrackStyle : undefined}
-      className={`relative inline-flex shrink-0 items-center rounded-full border transition-all duration-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${trackSize} ${
+      className={`relative inline-flex shrink-0 items-center rounded-full border transition-[border-color] duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${trackSize} ${
         checked
           ? "border-white/30"
-          : "border-white/12 bg-black/50 shadow-[inset_0_2px_6px_rgba(0,0,0,0.55)] hover:border-white/20"
+          : "border-[var(--border-strong)] bg-[var(--surface-sunken)] hover:border-[var(--accent-primary)]/40"
       }`}
     >
       <span
@@ -151,9 +151,9 @@ export function LiquidSlider({
         disabled ? "opacity-40 pointer-events-none" : ""
       } ${className}`}
     >
-      {/* Recessed Obsidian Track */}
+      {/* Recessed Track */}
       <div
-        className={`relative w-full overflow-hidden rounded-full border border-white/[0.08] bg-black/55 shadow-[inset_0_1px_3px_rgba(0,0,0,0.8)] ${trackH}`}
+        className={`relative w-full overflow-hidden rounded-full border border-[var(--border-hairline)] bg-[var(--surface-sunken)] ${trackH}`}
       >
         <div
           className="h-full rounded-full transition-[width] duration-75"
@@ -346,7 +346,7 @@ export function LiquidSelect<T extends string | number>({
         aria-haspopup="listbox"
         disabled={disabled}
         onClick={() => !disabled && setOpen((v) => !v)}
-        className={`liquid-input inline-flex items-center justify-between gap-2 font-medium text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:border-white/20 ${padCls} ${
+        className={`liquid-input inline-flex items-center justify-between gap-2 font-medium text-[var(--text-primary)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:border-[var(--border-strong)] ${padCls} ${
           open ? "border-[var(--accent-primary)]/60" : ""
         } ${className}`}
       >
@@ -389,12 +389,12 @@ export function LiquidSelect<T extends string | number>({
                     onChange(opt.value);
                     setOpen(false);
                   }}
-                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
+                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs cursor-pointer ${
                     isSelected
-                      ? "bg-[var(--accent-primary-bg)] text-white border border-[var(--accent-primary)]/35"
+                      ? "bg-[var(--accent-primary-bg)] text-[var(--text-primary)] border border-[var(--accent-primary)]/35"
                       : isFocused
-                        ? "bg-white/[0.08] text-white border border-transparent"
-                        : "text-[var(--text-secondary)] hover:bg-white/[0.08] hover:text-white border border-transparent"
+                        ? "bg-[var(--obsidian-hover)] text-[var(--text-primary)] border border-transparent"
+                        : "text-[var(--text-secondary)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)] border border-transparent"
                   }`}
                 >
                   <div className="min-w-0 flex-1">
@@ -407,7 +407,7 @@ export function LiquidSelect<T extends string | number>({
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     {opt.badge && (
-                      <span className="font-mono-tabular rounded bg-white/[0.07] px-1.5 py-0.5 text-[9px] text-[var(--text-secondary)]">
+                      <span className="font-mono-tabular rounded bg-[var(--surface-control)] px-1.5 py-0.5 text-[9px] text-[var(--text-secondary)]">
                         {opt.badge}
                       </span>
                     )}
@@ -452,7 +452,7 @@ export function LiquidSegmented<T extends string | number>({
 
   return (
     <div
-      className={`inline-flex items-center gap-0.5 rounded-xl border border-white/[0.09] bg-black/45 p-1 shadow-[inset_0_2px_6px_rgba(0,0,0,0.45)] ${
+      className={`inline-flex items-center gap-0.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-sunken)] p-1 ${
         fullWidth ? "w-full" : ""
       } ${className}`}
     >
@@ -463,7 +463,7 @@ export function LiquidSegmented<T extends string | number>({
             key={String(opt.value)}
             type="button"
             onClick={() => onChange(opt.value)}
-            className={`inline-flex items-center justify-center font-medium transition-all duration-150 cursor-pointer whitespace-nowrap ${
+            className={`inline-flex items-center justify-center font-medium transition-[border-color,color] duration-150 cursor-pointer whitespace-nowrap ${
               fullWidth ? "flex-1" : ""
             } ${itemSize} ${
               active
@@ -540,8 +540,8 @@ export function SegmentedVuMeter({
                     }
                   : undefined
               }
-              className={`h-full flex-1 rounded-[2px] transition-colors duration-75 ${
-                lit ? "" : "bg-white/[0.07]"
+              className={`h-full flex-1 rounded-[2px] ${
+                lit ? "" : "bg-[var(--surface-control-hover)]"
               }`}
             />
           );

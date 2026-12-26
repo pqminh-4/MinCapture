@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { listen } from "@tauri-apps/api/event";
 import {
   Sliders,
   Keyboard,
@@ -17,6 +16,9 @@ import {
   ExternalLink,
   HardDrive,
   Sparkles,
+  Moon,
+  Sun,
+  Monitor,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAppStore, type SettingsSection } from "../../stores/useAppStore";
@@ -28,6 +30,8 @@ import {
   LiquidToggle,
 } from "../../components/obsidian/LiquidControls";
 import { api } from "../../lib/tauri-api";
+import { safeListen } from "../../lib/tauri-runtime";
+import { normalizeThemeMode } from "../../lib/window-sync";
 import type {
   AppSettings,
   ComponentProgressEvent,
@@ -89,7 +93,7 @@ export function SettingsView() {
 
   useEffect(() => {
     let cancelled = false;
-    const unlisten = listen<ComponentProgressEvent>(
+    const unlisten = safeListen<ComponentProgressEvent>(
       "mincapture://component-progress",
       (ev) => {
         if (cancelled) return;
@@ -245,7 +249,7 @@ export function SettingsView() {
     <div className="flex h-full overflow-hidden px-6 py-5 gap-5">
       {/* Left Floating Liquid Glass Settings Sub-nav */}
       <aside className="obsidian-panel w-56 shrink-0 self-start rounded-2xl p-3 space-y-1">
-        <h1 className="mb-3 px-2.5 pt-1 text-base font-semibold tracking-tight text-white">
+        <h1 className="mb-3 px-2.5 pt-1 text-base font-semibold tracking-tight text-[var(--text-primary)]">
           {t("settings.title")}
         </h1>
         {navItems.map((item) => {
@@ -255,10 +259,10 @@ export function SettingsView() {
             <button
               key={item.id}
               onClick={() => setSection(item.id)}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-medium transition cursor-pointer ${
+              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-medium cursor-pointer ${
                 active
-                  ? "bg-[var(--accent-primary-bg)] text-white border border-[var(--accent-primary)]/45 shadow-[0_0_20px_-6px_var(--accent-primary-glow)]"
-                  : "text-[var(--text-secondary)] hover:bg-white/[0.06] hover:text-white border border-transparent"
+                  ? "bg-[var(--accent-primary-bg)] text-[var(--text-primary)] border border-[var(--accent-primary)]/45"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)] border border-transparent"
               }`}
             >
               <Icon className="h-4 w-4 text-[var(--accent-primary-soft)]" />
@@ -341,7 +345,37 @@ export function SettingsView() {
               </label>
             </div>
 
-            {/* Luxury Visual Theme Cards */}
+            {/* Appearance Mode (Dark / Light / System) — synced across all 7 windows */}
+            <div className="space-y-1.5">
+              <span className="block text-xs font-medium text-[var(--text-secondary)]">
+                {t("settings.themeMode")}
+              </span>
+              <LiquidSegmented
+                fullWidth
+                size="md"
+                value={normalizeThemeMode(draft.themeMode)}
+                onChange={(themeMode) => void commit({ ...draft, themeMode })}
+                options={[
+                  {
+                    value: "dark",
+                    label: t("settings.themeDark"),
+                    icon: <Moon className="h-3.5 w-3.5" />,
+                  },
+                  {
+                    value: "light",
+                    label: t("settings.themeLight"),
+                    icon: <Sun className="h-3.5 w-3.5 text-amber-400" />,
+                  },
+                  {
+                    value: "system",
+                    label: t("settings.themeSystem"),
+                    icon: <Monitor className="h-3.5 w-3.5" />,
+                  },
+                ]}
+              />
+            </div>
+
+            {/* Studio Visual Accent Cards */}
             <div className="space-y-2">
               <span className="text-xs font-medium text-[var(--text-secondary)]">
                 {t("settings.accentTheme")}
@@ -350,33 +384,35 @@ export function SettingsView() {
                 {[
                   {
                     id: "cyber-cyan",
-                    name: "Liquid Cyan",
+                    name: "Studio Crimson",
                     tag: "Flagship",
-                    grad: "linear-gradient(135deg, #061428 0%, #0ea5e9 55%, #22d3ee 100%)",
+                    grad: "linear-gradient(135deg, #181317 0%, #d4455d 56%, #6882a4 100%)",
                   },
                   {
                     id: "quantum-violet",
                     name: "Obsidian Violet",
                     tag: "Classic",
-                    grad: "linear-gradient(135deg, #100b24 0%, #6366f1 55%, #8b5cf6 100%)",
+                    grad: "linear-gradient(135deg, #16141f 0%, #7d68d8 56%, #6882a4 100%)",
                   },
                   {
                     id: "titanium-gold",
                     name: "Titanium Gold",
                     tag: "Luxury",
-                    grad: "linear-gradient(135deg, #171208 0%, #b45309 55%, #e2c285 100%)",
+                    grad: "linear-gradient(135deg, #1a1612 0%, #c99440 56%, #76889e 100%)",
                   },
                 ].map((th) => {
-                  const active = draft.accentTheme === th.id;
+                  const normalizedAccent =
+                    draft.accentTheme === "aurora-glass" ? "cyber-cyan" : draft.accentTheme;
+                  const active = normalizedAccent === th.id;
                   return (
                     <button
                       key={th.id}
                       type="button"
                       onClick={() => void commit({ ...draft, accentTheme: th.id })}
-                      className={`group flex flex-col gap-2 rounded-2xl border p-2.5 text-left transition cursor-pointer ${
+                      className={`group flex flex-col gap-2 rounded-2xl border p-2.5 text-left transition-[border-color] cursor-pointer ${
                         active
-                          ? "border-[var(--accent-primary)]/60 bg-[var(--accent-primary-bg)] shadow-[0_0_24px_-8px_var(--accent-primary-glow)]"
-                          : "border-white/[0.09] bg-black/30 hover:border-white/25"
+                          ? "border-[var(--accent-primary)]/60 bg-[var(--accent-primary-bg)]"
+                          : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)]"
                       }`}
                     >
                       <div
@@ -384,8 +420,10 @@ export function SettingsView() {
                         className="h-10 w-full rounded-xl border border-white/20 shadow-inner"
                       />
                       <div className="flex items-center justify-between px-0.5">
-                        <span className="text-xs font-semibold text-white">{th.name}</span>
-                        <span className="font-mono-tabular rounded-full bg-white/[0.08] px-1.5 py-0.5 text-[9px] text-[var(--text-secondary)]">
+                        <span className="text-xs font-semibold text-[var(--text-primary)]">
+                          {th.name}
+                        </span>
+                        <span className="font-mono-tabular rounded-full bg-[var(--surface-control)] px-1.5 py-0.5 text-[9px] text-[var(--text-secondary)]">
                           {th.tag}
                         </span>
                       </div>

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
+import { LogicalSize } from "@tauri-apps/api/window";
 import { Copy, ScanText, X, Eye, Check, Loader2, AlertTriangle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/tauri-api";
 import { pinImageUrl } from "../../lib/media-url";
+import { safeGetCurrentWindow } from "../../lib/tauri-runtime";
 import { useSyncWindowSettings } from "../../lib/window-sync";
 import type { PinWindowData } from "../../lib/types";
 
@@ -31,10 +32,10 @@ export function PinWindow({ pinId }: { pinId: string }) {
   opacityRef.current = opacity;
   dataRef.current = data;
 
-  const win = useMemo(() => getCurrentWindow(), []);
+  const win = useMemo(() => safeGetCurrentWindow(), []);
 
   useEffect(() => {
-    api.getPinData(pinId).then(setData).catch(console.error);
+    api.getPinData(pinId).then(setData).catch(() => {});
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         void api.closePinWindow(pinId);
@@ -78,7 +79,7 @@ export function PinWindow({ pinId }: { pinId: string }) {
           // Keep toolbar unclipped even at lowest zoom
           const nextW = Math.max(196, Math.round(bw * targetScale));
           const nextH = Math.max(120, Math.round(bh * targetScale));
-          await win.setSize(new LogicalSize(nextW, nextH)).catch(() => {});
+          await win?.setSize(new LogicalSize(nextW, nextH)).catch(() => {});
         }
       } finally {
         resizeBusyRef.current = false;
@@ -154,7 +155,7 @@ export function PinWindow({ pinId }: { pinId: string }) {
     <div
       ref={rootRef}
       style={{ opacity }}
-      className="group relative h-screen w-screen overflow-hidden rounded-2xl border border-[var(--accent-primary)]/30 bg-[#050810] shadow-[0_22px_56px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.2)] select-none"
+      className="dark-surface group relative h-screen w-screen overflow-hidden rounded-2xl border border-[var(--accent-primary)]/35 bg-[#121419] shadow-[0_22px_56px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.16)] select-none"
     >
       {/* Full draggable pinned image */}
       {imgError ? (

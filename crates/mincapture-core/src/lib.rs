@@ -6,4 +6,3 @@ pub mod platform;
 pub mod recorder;
 pub mod state;
 pub mod storage;
-pub mod updater;

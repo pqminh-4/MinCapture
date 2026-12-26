@@ -104,7 +104,7 @@ export function AddAudioChannelModal({
           </h3>
           <button
             onClick={onClose}
-            className="rounded-lg p-1 text-white/50 hover:bg-white/10 hover:text-white cursor-pointer"
+            className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -206,7 +206,7 @@ export function AudioFiltersModal({
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1 text-white/50 hover:bg-white/10 hover:text-white cursor-pointer"
+            className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -482,7 +482,7 @@ export function AdvancedAudioModal({
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1 text-white/50 hover:bg-white/10 hover:text-white cursor-pointer"
+            className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>

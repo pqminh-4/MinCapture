@@ -2,7 +2,6 @@
 resolver = "2"
 members = [
     "crates/mincapture-core",
-    "crates/mincapture-ffi",
     "src-tauri",
 ]
 
@@ -62,8 +61,6 @@ opt-level = 3
 opt-level = 3
 
 [profile.release]
-# Keep unwind enabled so `std::panic::catch_unwind` at the `mincapture-ffi` C-ABI boundary
-# converts any unexpected panic into a clean error instead of aborting the .NET host process.
 panic = "unwind"
 codegen-units = 1
 lto = true

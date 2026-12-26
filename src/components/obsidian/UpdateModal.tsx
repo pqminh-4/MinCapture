@@ -90,7 +90,7 @@ export function UpdateModal() {
             <button
               type="button"
               onClick={() => setUpdateModalOpen(false)}
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white transition cursor-pointer"
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)] cursor-pointer"
               aria-label="Close"
             >
               <X className="h-4 w-4" />
@@ -154,7 +154,7 @@ export function UpdateModal() {
             type="button"
             disabled={installing}
             onClick={() => void skipAvailableUpdate()}
-            className="text-xs text-white/50 hover:text-white/85 disabled:opacity-40 transition cursor-pointer"
+            className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
           >
             {t("updater.skipBtn")}
           </button>

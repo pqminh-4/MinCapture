@@ -57,7 +57,7 @@ export function GlassButton({
 
   const variantClass =
     variant === "primary"
-      ? "btn-satin-primary bg-gradient-to-b from-[#d84a62] to-[#be364e] text-white font-semibold border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_1px_2px_rgba(0,0,0,0.25)] hover:brightness-105"
+      ? "btn-accent-primary font-semibold"
       : variant === "sapphire"
         ? "btn-satin-primary bg-gradient-to-b from-[#3b7ad8] to-[#2b64ba] text-white font-semibold border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.20),0_1px_2px_rgba(0,0,0,0.25)] hover:brightness-105"
         : variant === "crimson"
@@ -67,7 +67,7 @@ export function GlassButton({
             : variant === "danger"
               ? "bg-rose-500/14 hover:bg-rose-500/22 text-rose-400 border border-rose-400/30"
               : variant === "ghost"
-                ? "bg-transparent hover:bg-white/[0.06] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
+                ? "bg-transparent hover:bg-[var(--obsidian-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
                 : "bg-[var(--obsidian-panel)] hover:bg-[var(--obsidian-hover)] text-[var(--text-primary)] border border-[var(--border-hairline)] hover:border-[var(--border-strong)] shadow-[inset_0_1px_0_var(--border-specular-top)]";
 
   return (
@@ -76,7 +76,7 @@ export function GlassButton({
       title={title}
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex items-center justify-center font-medium transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.985] ${sizeClass} ${variantClass} ${className}`}
+      className={`inline-flex items-center justify-center font-medium transition-[border-color,box-shadow,transform,filter,opacity] duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.985] ${sizeClass} ${variantClass} ${className}`}
     >
       {children}
     </button>

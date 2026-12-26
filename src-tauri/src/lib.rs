@@ -672,15 +672,24 @@ pub fn run() {
                 .unwrap_or_default();
 
             if let Some(main_win) = app.get_webview_window("main") {
-                let _ = vibrancy::apply_obsidian_glass(&main_win, settings.glass_alpha);
+                let _ = vibrancy::apply_obsidian_glass(
+                    &main_win,
+                    settings.glass_alpha,
+                    &settings.theme_mode,
+                );
             }
             if let Some(bc_win) = app.get_webview_window("broadcast") {
-                let _ = vibrancy::apply_obsidian_glass(&bc_win, settings.glass_alpha);
+                let _ = vibrancy::apply_obsidian_glass(
+                    &bc_win,
+                    settings.glass_alpha,
+                    &settings.theme_mode,
+                );
             }
             if let Some(hud_win) = app.get_webview_window("recorder-hud") {
                 let _ = vibrancy::apply_obsidian_glass(
                     &hud_win,
                     settings.glass_alpha.saturating_add(10),
+                    &settings.theme_mode,
                 );
                 let _ = vibrancy::set_exclude_from_capture(
                     &hud_win,

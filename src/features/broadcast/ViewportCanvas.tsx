@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { isTauriRuntime, safeListen } from "../../lib/tauri-runtime";
 import {
   ArrowRightLeft,
   Maximize2,
@@ -141,8 +141,8 @@ function LiveFeedPane({
       img.src = broadcastFrameUrl(target, targetSeq);
     };
 
-    // Kick initial pull in case frames are already cached in backend
-    {
+    // Kick initial pull only inside Tauri runtime (avoids console network error in browser preview)
+    if (isTauriRuntime()) {
       const probeImg = new Image();
       probeImg.crossOrigin = "anonymous";
       probeImg.onload = () => {
@@ -161,7 +161,7 @@ function LiveFeedPane({
       probeImg.src = broadcastFrameUrl(target, 0);
     }
 
-    const unlistenPromise = listen<FrameTickPayload>("mincapture://broadcast-frame", (ev) => {
+    const unlistenPromise = safeListen<FrameTickPayload>("mincapture://broadcast-frame", (ev) => {
       if (target === "preview" && !ev.payload.hasPreview) return;
       if (ev.payload.seq > latestSeq) {
         latestSeq = ev.payload.seq;
