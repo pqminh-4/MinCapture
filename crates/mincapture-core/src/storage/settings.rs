@@ -100,6 +100,7 @@ pub struct AppSettings {
     pub open_studio_after_capture: bool,
     pub glass_alpha: u8,      // 140..245
     pub accent_theme: String, // "aurora-glass" | "cyber-cyan" | "quantum-violet" | "titanium-gold"
+    pub theme_mode: String,   // "dark" | "light" | "system"
     #[serde(default = "default_false")]
     pub ui_theme_v2_migrated: bool,
     pub launch_at_startup: bool,
@@ -123,6 +124,7 @@ impl Default for AppSettings {
             open_studio_after_capture: true,
             glass_alpha: 214,
             accent_theme: "cyber-cyan".to_string(),
+            theme_mode: "dark".to_string(),
             ui_theme_v2_migrated: true,
             launch_at_startup: false,
             minimize_to_tray: true,
@@ -163,6 +165,9 @@ impl AppSettings {
             "aurora-glass" | "cyber-cyan" | "quantum-violet" | "titanium-gold" | "dark" | "light" | "system"
         ) {
             self.accent_theme = "aurora-glass".to_string();
+        }
+        if !matches!(self.theme_mode.as_str(), "dark" | "light" | "system") {
+            self.theme_mode = "dark".to_string();
         }
         if !matches!(self.ocr.engine.as_str(), "ppocr-onnx" | "winrt" | "auto") {
             self.ocr.engine = "ppocr-onnx".to_string();
@@ -284,7 +289,28 @@ mod tests {
         assert!(parsed.auto_check_updates);
         assert_eq!(parsed.skipped_update_version, None);
         assert_eq!(parsed.image_format, "png");
+        assert_eq!(parsed.theme_mode, "dark");
         assert_eq!(parsed.hotkeys.capture_region, "Ctrl+Shift+A");
+    }
+
+    #[test]
+    fn theme_mode_validates_and_preserves_dark_light_system() {
+        let dir = std::env::temp_dir().join(format!("mincapture_theme_test_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let mut light: AppSettings = serde_json::from_str(r#"{ "themeMode": "light" }"#).unwrap();
+        light.validate_and_clamp(&dir).unwrap();
+        assert_eq!(light.theme_mode, "light");
+
+        let mut system: AppSettings = serde_json::from_str(r#"{ "themeMode": "system" }"#).unwrap();
+        system.validate_and_clamp(&dir).unwrap();
+        assert_eq!(system.theme_mode, "system");
+
+        let mut invalid: AppSettings = serde_json::from_str(r#"{ "themeMode": "neon" }"#).unwrap();
+        invalid.validate_and_clamp(&dir).unwrap();
+        assert_eq!(invalid.theme_mode, "dark");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

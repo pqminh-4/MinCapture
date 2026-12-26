@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Minus, Square, Copy, X, Globe, Search, ArrowUpCircle } from "lucide-react";
+import { Minus, Square, Copy, X, Globe, Search, ArrowUpCircle, Sun, Moon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ObsidianApertureLogo, KbdShortcut } from "./GlassPrimitives";
 import { useAppStore } from "../../stores/useAppStore";
 import { useBroadcastStore } from "../../stores/useBroadcastStore";
 import { api } from "../../lib/tauri-api";
+import { safeGetCurrentWindow } from "../../lib/tauri-runtime";
+import { resolveSurfaceTheme } from "../../lib/window-sync";
 
 export function ObsidianTitlebar({
   onOpenCommandPalette,
@@ -21,15 +22,20 @@ export function ObsidianTitlebar({
   const availableUpdate = useAppStore((s) => s.availableUpdate);
   const setUpdateModalOpen = useAppStore((s) => s.setUpdateModalOpen);
   const updateSettings = useAppStore((s) => s.updateSettings);
+  const themeMode = useAppStore((s) => s.themeMode);
+  const setThemeMode = useAppStore((s) => s.setThemeMode);
   const openSettingsSection = useAppStore((s) => s.openSettingsSection);
   const broadcastStatus = useBroadcastStore((s) => s.status);
   const broadcastProject = useBroadcastStore((s) => s.project);
   const [maximized, setMaximized] = useState(false);
 
-  // Memoize Tauri window handle so resize listeners never thrash on re-renders
-  const appWin = useMemo(() => getCurrentWindow(), []);
+  const surfaceTheme = resolveSurfaceTheme(settings?.themeMode ?? themeMode);
+
+  // Memoize Tauri window handle safely (allows graceful browser preview outside Tauri runtime)
+  const appWin = useMemo(() => safeGetCurrentWindow(), []);
 
   useEffect(() => {
+    if (!appWin) return;
     let mounted = true;
     appWin
       .isMaximized()
@@ -80,7 +86,7 @@ export function ObsidianTitlebar({
   return (
     <header
       data-tauri-drag-region
-      className="relative flex h-12 shrink-0 items-center justify-between border-b border-white/[0.07] bg-black/20 px-3.5 select-none"
+      className="relative flex h-12 shrink-0 items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--obsidian-rail)] px-3.5 select-none"
     >
       {/* Left: Flagship 3D Liquid "M" Brand Identity */}
       <div
@@ -88,7 +94,7 @@ export function ObsidianTitlebar({
         className="flex items-center gap-2.5 pointer-events-none"
       >
         <ObsidianApertureLogo size={26} recording={isLive} />
-        <span className="text-[14px] font-semibold tracking-tight text-white">
+        <span className="text-[14px] font-semibold tracking-tight text-[var(--text-primary)]">
           {t("app.name")}
         </span>
       </div>
@@ -99,13 +105,13 @@ export function ObsidianTitlebar({
           <button
             type="button"
             onClick={onOpenCommandPalette}
-            className="liquid-pill flex items-center gap-2.5 rounded-full px-4 py-1 text-[11px] font-medium tracking-wider text-white/90 hover:border-[var(--accent-primary)]/40 transition cursor-pointer"
+            className="liquid-pill flex items-center gap-2.5 rounded-full px-4 py-1 text-[11px] font-medium tracking-wider text-white/90 hover:border-[var(--accent-primary)]/40 transition-[border-color] cursor-pointer"
           >
             <span
               className={`h-1.5 w-1.5 rounded-full ${
                 isLive
-                  ? "bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.9)] animate-pulse"
-                  : "bg-[var(--accent-primary)] shadow-[0_0_8px_var(--accent-primary-glow)]"
+                  ? "bg-rose-500 animate-pulse"
+                  : "bg-[var(--accent-primary)]"
               }`}
             />
             <span className="font-mono-tabular uppercase">
@@ -117,9 +123,9 @@ export function ObsidianTitlebar({
           <button
             type="button"
             onClick={onOpenCommandPalette}
-            className="liquid-pill flex items-center gap-2.5 rounded-full px-4 py-1 text-[11px] font-medium tracking-wider text-white/90 hover:border-[var(--accent-primary)]/40 transition cursor-pointer"
+            className="liquid-pill flex items-center gap-2.5 rounded-full px-4 py-1 text-[11px] font-medium tracking-wider text-white/90 hover:border-[var(--accent-primary)]/40 transition-[border-color] cursor-pointer"
           >
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-primary)] shadow-[0_0_8px_var(--accent-primary-glow)]" />
+            <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-primary)]" />
             <span className="font-mono-tabular uppercase">
               {t("nav.studio")}
               {activeCapture ? ` • ${activeCapture.width}×${activeCapture.height}` : ""}
@@ -129,7 +135,7 @@ export function ObsidianTitlebar({
           <button
             type="button"
             onClick={onOpenCommandPalette}
-            className="liquid-pill group flex w-[310px] items-center justify-between gap-2 rounded-full px-3.5 py-1.5 text-xs text-[var(--text-secondary)] hover:border-[var(--accent-primary)]/40 hover:text-white transition cursor-pointer"
+            className="liquid-pill group flex w-[310px] items-center justify-between gap-2 rounded-full px-3.5 py-1.5 text-xs text-[var(--text-secondary)] hover:border-[var(--accent-primary)]/40 hover:text-[var(--text-primary)] transition-[border-color] cursor-pointer"
           >
             <span className="flex items-center gap-2 truncate">
               <Search className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] group-hover:text-[var(--accent-primary-soft)] transition" />
@@ -188,9 +194,24 @@ export function ObsidianTitlebar({
         </button>
 
         <button
+          type="button"
+          onClick={() =>
+            void setThemeMode(surfaceTheme === "dark" ? "light" : "dark").catch(() => {})
+          }
+          title={surfaceTheme === "dark" ? t("settings.themeLight") : t("settings.themeDark")}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--obsidian-panel)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
+        >
+          {surfaceTheme === "dark" ? (
+            <Sun className="h-3.5 w-3.5 text-amber-400" />
+          ) : (
+            <Moon className="h-3.5 w-3.5 text-slate-600" />
+          )}
+        </button>
+
+        <button
           onClick={toggleLanguage}
           title={t("settings.language")}
-          className="inline-flex h-7 items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.04] px-2.5 text-[11px] font-medium text-[var(--text-secondary)] hover:border-white/20 hover:bg-white/[0.09] hover:text-white transition cursor-pointer"
+          className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--obsidian-panel)] px-2.5 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
         >
           <Globe className="h-3 w-3 text-[var(--accent-primary-soft)]" />
           <span className="font-mono-tabular uppercase">
@@ -198,21 +219,22 @@ export function ObsidianTitlebar({
           </span>
         </button>
 
-        <div className="mx-0.5 h-4 w-px bg-white/[0.08]" />
+        <div className="mx-0.5 h-4 w-px bg-[var(--border-hairline)]" />
 
         <button
-          onClick={() => appWin.minimize()}
-          className="flex h-7 w-8 items-center justify-center rounded-lg text-white/60 hover:bg-white/[0.09] hover:text-white transition cursor-pointer"
+          onClick={() => appWin?.minimize()}
+          className="flex h-7 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)] cursor-pointer"
           title={t("window.minimize")}
         >
           <Minus className="h-3.5 w-3.5" />
         </button>
         <button
           onClick={async () => {
+            if (!appWin) return;
             await appWin.toggleMaximize();
             setMaximized(await appWin.isMaximized());
           }}
-          className="flex h-7 w-8 items-center justify-center rounded-lg text-white/60 hover:bg-white/[0.09] hover:text-white transition cursor-pointer"
+          className="flex h-7 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)] cursor-pointer"
           title={maximized ? t("window.restore") : t("window.maximize")}
         >
           {maximized ? (
@@ -222,8 +244,8 @@ export function ObsidianTitlebar({
           )}
         </button>
         <button
-          onClick={() => appWin.close()}
-          className="flex h-7 w-8 items-center justify-center rounded-lg text-white/60 hover:bg-rose-500/85 hover:text-white transition cursor-pointer"
+          onClick={() => appWin?.close()}
+          className="flex h-7 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-rose-500/85 hover:text-white cursor-pointer"
           title={settings?.minimizeToTray ? t("app.trayHint") : t("window.close")}
         >
           <X className="h-3.5 w-3.5" />

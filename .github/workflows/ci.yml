@@ -1,0 +1,75 @@
+name: CI Quality Gate
+
+on:
+  push:
+    branches:
+      - main
+      - "redesign/**"
+      - "feat/**"
+      - "fix/**"
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-gate:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust stable with Clippy
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Rust build cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Frontend unit tests (Vitest)
+        run: pnpm test
+
+      - name: TypeScript typecheck & Vite production build
+        run: pnpm run build
+
+      - name: Rust Clippy (zero warnings)
+        shell: pwsh
+        run: |
+          cargo clippy --workspace --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Rust workspace unit tests
+        shell: pwsh
+        run: |
+          cargo test --workspace
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify zero MinDesign / legacy vendor coupling
+        shell: pwsh
+        run: |
+          $matches = git grep -n -E "vendor/mindesign|minstudio-ui|minstudio-gpui|minstudio-tokens|minstudio-aether"
+          if ($LASTEXITCODE -eq 0 -and $matches) {
+            Write-Error "Forbidden MinDesign vendor references found:`n$matches"
+            exit 1
+          }
+          Write-Host "Decoupling audit passed (0 matches)."

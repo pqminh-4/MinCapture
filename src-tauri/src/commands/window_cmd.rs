@@ -26,6 +26,7 @@ pub fn save_settings(
 ) -> Result<AppSettings, String> {
     new_settings.validate_and_clamp(&state.captures_dir)?;
     let alpha = new_settings.glass_alpha;
+    let theme_mode = new_settings.theme_mode.clone();
     let hide_hud = new_settings.recorder.hide_hud_from_capture;
     let launch_at_startup = new_settings.launch_at_startup;
 
@@ -45,21 +46,21 @@ pub fn save_settings(
         tracing::warn!("Failed disabling launch_at_startup: {err}");
     }
 
-    // Re-apply glass opacity to main, broadcast, recorder-hud, and all open pin windows
+    // Re-apply glass opacity & theme tint to main, broadcast, recorder-hud, and all open pin windows
     if let Some(win) = app.get_webview_window("main") {
-        let _ = vibrancy::apply_obsidian_glass(&win, alpha);
+        let _ = vibrancy::apply_obsidian_glass(&win, alpha, &theme_mode);
     }
     if let Some(bc) = app.get_webview_window("broadcast") {
-        let _ = vibrancy::apply_obsidian_glass(&bc, alpha);
+        let _ = vibrancy::apply_obsidian_glass(&bc, alpha, &theme_mode);
     }
     if let Some(hud) = app.get_webview_window("recorder-hud") {
-        let _ = vibrancy::apply_obsidian_glass(&hud, alpha.saturating_add(10));
+        let _ = vibrancy::apply_obsidian_glass(&hud, alpha.saturating_add(10), &theme_mode);
         let _ = vibrancy::set_exclude_from_capture(&hud, hide_hud);
     }
     if let Ok(pins) = state.pins.read() {
         for pin_id in pins.keys() {
             if let Some(pwin) = app.get_webview_window(&format!("pin-{pin_id}")) {
-                let _ = vibrancy::apply_obsidian_glass(&pwin, alpha);
+                let _ = vibrancy::apply_obsidian_glass(&pwin, alpha, &theme_mode);
             }
         }
     }
@@ -165,17 +166,17 @@ pub fn create_pin_window_inner(
             format!("Failed to create pin window: {e}")
         })?;
 
-    let alpha = state
+    let (alpha, theme_mode) = state
         .settings
         .read()
-        .map(|s| s.glass_alpha)
-        .unwrap_or(190);
-    let _ = vibrancy::apply_obsidian_glass(&win, alpha);
+        .map(|s| (s.glass_alpha, s.theme_mode.clone()))
+        .unwrap_or_else(|_| (190, "dark".to_string()));
+    let _ = vibrancy::apply_obsidian_glass(&win, alpha, &theme_mode);
     Ok(data)
 }
 
 #[tauri::command]
-pub fn open_pin_window(
+pub async fn open_pin_window(
     app: AppHandle,
     state: State<'_, AppState>,
     file_path: String,
@@ -183,14 +184,25 @@ pub fn open_pin_window(
     width: u32,
     height: u32,
 ) -> Result<PinWindowData, String> {
+    // Runs on Tokio worker pool (never blocking the main UI thread / WebView2 builder)
     create_pin_window_inner(&app, &state, file_path, capture_id, width, height)
 }
 
 #[tauri::command]
-pub fn set_pin_opacity(app: AppHandle, pin_id: String, opacity: f32) -> Result<(), String> {
+pub fn set_pin_opacity(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    pin_id: String,
+    opacity: f32,
+) -> Result<(), String> {
+    let theme_mode = state
+        .settings
+        .read()
+        .map(|s| s.theme_mode.clone())
+        .unwrap_or_else(|_| "dark".to_string());
     let label = format!("pin-{pin_id}");
     if let Some(win) = app.get_webview_window(&label) {
-        vibrancy::set_window_opacity_native(&win, opacity)?;
+        vibrancy::set_window_opacity_native(&win, opacity, &theme_mode)?;
     }
     Ok(())
 }

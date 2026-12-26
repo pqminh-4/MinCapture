@@ -122,7 +122,7 @@ function takeSnapshot(s: Pick<StudioStore, "annotations" | "cropRect" | "nextSte
 
 export const useStudioStore = create<StudioStore>((set) => ({
   tool: "arrow",
-  color: "#22d3ee",
+  color: "#d4455d",
   strokeWidth: 4,
   annotations: [],
   selectedId: null,

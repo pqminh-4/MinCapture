@@ -13,15 +13,15 @@ export const BEAUTIFY_PRESETS: {
 }[] = [
   {
     id: "obsidian-aurora",
-    label: "Liquid Sapphire",
-    stops: ["#0b1e4a", "#0e648c", "#22d3ee"],
-    swatch: "linear-gradient(135deg,#0f2a6d,#0ea5e9,#22d3ee)",
+    label: "Studio Crimson",
+    stops: ["#181317", "#8f283c", "#d4455d"],
+    swatch: "linear-gradient(135deg,#181317,#8f283c,#d4455d)",
   },
   {
     id: "cyber-nebula",
-    label: "Deep Cyan Abyss",
-    stops: ["#061120", "#0b3b54", "#0e2240"],
-    swatch: "linear-gradient(135deg,#061120,#0891b2,#1d4ed8)",
+    label: "Warm Slate Dusk",
+    stops: ["#12161e", "#364b68", "#6882a4"],
+    swatch: "linear-gradient(135deg,#12161e,#364b68,#6882a4)",
   },
   {
     id: "titanium-eclipse",
@@ -641,8 +641,8 @@ export function drawAnnotationItem(
 
     // Draw interactive corner / endpoint resize handles
     for (const h of getAnnotationHandles(item)) {
-      ctx.fillStyle = "#090d16";
-      ctx.strokeStyle = "#22d3ee";
+      ctx.fillStyle = "#121419";
+      ctx.strokeStyle = "#d4455d";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(ox + h.x, oy + h.y, 5.5, 0, Math.PI * 2);
@@ -690,7 +690,7 @@ export function renderStudioCanvas(
     ctx.fillRect(0, 0, layout.canvasW, layout.canvasH);
 
     // Accent-aware subtle ambient radial sheen
-    let accentRgb = "34, 211, 238";
+    let accentRgb = "212, 69, 93";
     try {
       const cssRgb = getComputedStyle(document.documentElement)
         .getPropertyValue("--accent-primary-rgb")
@@ -795,7 +795,7 @@ export function renderStudioCanvas(
     ctx.rect(cx, cy, cw, ch);
     ctx.fill("evenodd");
 
-    ctx.strokeStyle = "#22d3ee";
+    ctx.strokeStyle = "#d4455d";
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 4]);
     ctx.strokeRect(cx, cy, cw, ch);
@@ -806,10 +806,10 @@ export function renderStudioCanvas(
       ctx.font = '600 12px "JetBrains Mono", monospace';
       const tw = ctx.measureText(dimLabel).width + 14;
       const pillY = Math.max(layout.imgY + 6, cy - 26);
-      ctx.fillStyle = "rgba(6, 10, 18, 0.9)";
+      ctx.fillStyle = "rgba(18, 20, 25, 0.92)";
       roundedRectPath(ctx, cx, pillY, tw, 22, 6);
       ctx.fill();
-      ctx.fillStyle = "#67e8f9";
+      ctx.fillStyle = "#ea788b";
       ctx.textBaseline = "middle";
       ctx.fillText(dimLabel, cx + 7, pillY + 11);
     }

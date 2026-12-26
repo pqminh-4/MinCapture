@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { safeListen } from "../../lib/tauri-runtime";
 import {
   MousePointer2,
   ArrowUpRight,
@@ -60,14 +60,14 @@ import { api } from "../../lib/tauri-api";
 import type { CaptureOcrUpdatedEvent, OcrTextBlock } from "../../lib/types";
 
 const SWATCHES = [
-  "#22d3ee",
-  "#3b82f6",
+  "#d4455d",
+  "#6882a4",
   "#ffffff",
   "#f43f5e",
   "#f59e0b",
   "#10b981",
-  "#8b5cf6",
-  "#090b12",
+  "#7d68d8",
+  "#121419",
 ];
 
 interface InlineTextDraft {
@@ -217,7 +217,7 @@ export function StudioView() {
     if (!activeCapture) return;
     const cid = activeCapture.id;
     let cancelled = false;
-    const unlisten = listen<CaptureOcrUpdatedEvent>(
+    const unlisten = safeListen<CaptureOcrUpdatedEvent>(
       "mincapture://capture-ocr-updated",
       (ev) => {
         if (cancelled || ev.payload.captureId !== cid) return;
@@ -875,9 +875,9 @@ export function StudioView() {
                   key={sw}
                   onClick={() => setColor(sw)}
                   style={{ backgroundColor: sw }}
-                  className={`h-4 w-4 rounded-full border transition cursor-pointer ${
+                  className={`h-4 w-4 rounded-full border transition-transform cursor-pointer ${
                     color === sw
-                      ? "scale-125 border-white shadow-[0_0_12px_rgba(34,211,238,0.65)]"
+                      ? "scale-125 border-[var(--text-primary)] ring-2 ring-[var(--accent-primary)]/60"
                       : "border-white/25 hover:scale-110"
                   }`}
                 />

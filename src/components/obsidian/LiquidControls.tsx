@@ -34,19 +34,18 @@ export function LiquidToggle({
   const activeTrackStyle: React.CSSProperties =
     tone === "emerald"
       ? {
-          background: "linear-gradient(135deg, #059669 0%, #34d399 100%)",
-          boxShadow: "0 0 18px -2px rgba(16,185,129,0.55), inset 0 1px 0 rgba(255,255,255,0.35)",
+          background: "linear-gradient(180deg, #27ad7f 0%, #1d8f68 100%)",
+          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.24)",
         }
       : tone === "rose"
         ? {
-            background: "linear-gradient(135deg, #e11d48 0%, #fb7185 100%)",
-            boxShadow: "0 0 18px -2px rgba(244,63,94,0.55), inset 0 1px 0 rgba(255,255,255,0.35)",
+            background: "linear-gradient(180deg, #d84a62 0%, #be364e 100%)",
+            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.24)",
           }
         : {
             background:
-              "linear-gradient(135deg, var(--accent-secondary) 0%, var(--accent-primary) 100%)",
-            boxShadow:
-              "0 0 18px -2px var(--accent-primary-glow), inset 0 1px 0 rgba(255,255,255,0.4)",
+              "linear-gradient(180deg, var(--accent-primary) 0%, var(--accent-primary) 100%)",
+            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.24)",
           };
 
   return (
@@ -61,10 +60,10 @@ export function LiquidToggle({
         if (!disabled) onChange(!checked);
       }}
       style={checked ? activeTrackStyle : undefined}
-      className={`relative inline-flex shrink-0 items-center rounded-full border transition-all duration-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${trackSize} ${
+      className={`relative inline-flex shrink-0 items-center rounded-full border transition-[border-color] duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${trackSize} ${
         checked
           ? "border-white/30"
-          : "border-white/12 bg-black/50 shadow-[inset_0_2px_6px_rgba(0,0,0,0.55)] hover:border-white/20"
+          : "border-[var(--border-strong)] bg-[var(--surface-sunken)] hover:border-[var(--accent-primary)]/40"
       }`}
     >
       <span
@@ -130,21 +129,12 @@ export function LiquidSlider({
 
   const fillGradient =
     tone === "emerald"
-      ? "linear-gradient(90deg, #059669 0%, #34d399 100%)"
+      ? "linear-gradient(90deg, #1d8f68 0%, #27ad7f 100%)"
       : tone === "rose"
-        ? "linear-gradient(90deg, #e11d48 0%, #fb7185 100%)"
+        ? "linear-gradient(90deg, #be364e 0%, #d84a62 100%)"
         : tone === "sapphire"
-          ? "linear-gradient(90deg, #2563eb 0%, #60a5fa 100%)"
+          ? "linear-gradient(90deg, #2b64ba 0%, #3b7ad8 100%)"
           : "linear-gradient(90deg, var(--accent-secondary) 0%, var(--accent-primary) 100%)";
-
-  const glowColor =
-    tone === "emerald"
-      ? "rgba(52, 211, 153, 0.45)"
-      : tone === "rose"
-        ? "rgba(251, 113, 133, 0.45)"
-        : tone === "sapphire"
-          ? "rgba(96, 165, 250, 0.45)"
-          : "var(--accent-primary-glow)";
 
   const trackH = size === "sm" ? "h-[4px]" : "h-[5px]";
   const thumbPx = size === "sm" ? 14 : 16;
@@ -161,27 +151,25 @@ export function LiquidSlider({
         disabled ? "opacity-40 pointer-events-none" : ""
       } ${className}`}
     >
-      {/* Recessed Obsidian Track */}
+      {/* Recessed Track */}
       <div
-        className={`relative w-full overflow-hidden rounded-full border border-white/[0.08] bg-black/55 shadow-[inset_0_1px_3px_rgba(0,0,0,0.8)] ${trackH}`}
+        className={`relative w-full overflow-hidden rounded-full border border-[var(--border-hairline)] bg-[var(--surface-sunken)] ${trackH}`}
       >
         <div
           className="h-full rounded-full transition-[width] duration-75"
           style={{
             width: `${pct}%`,
             background: fillGradient,
-            boxShadow: `0 0 12px ${glowColor}`,
           }}
         />
       </div>
 
-      {/* Brushed-Platinum Specular Thumb */}
+      {/* Clean Tactile Thumb */}
       <span
         style={{
           left: thumbLeft,
-          background:
-            "radial-gradient(circle at 35% 30%, #ffffff 0%, #d8e2ef 62%, #7c8da6 100%)",
-          boxShadow: `0 2px 8px rgba(0,0,0,0.65), 0 0 0 1.5px rgba(255,255,255,0.85), 0 0 14px ${glowColor}`,
+          background: "#ffffff",
+          boxShadow: "0 1px 4px rgba(0,0,0,0.45), 0 0 0 1px rgba(0,0,0,0.12)",
         }}
         className={`pointer-events-none absolute rounded-full transition-transform duration-150 group-hover:scale-110 group-active:scale-115 ${thumbDim}`}
       />
@@ -358,7 +346,7 @@ export function LiquidSelect<T extends string | number>({
         aria-haspopup="listbox"
         disabled={disabled}
         onClick={() => !disabled && setOpen((v) => !v)}
-        className={`liquid-input inline-flex items-center justify-between gap-2 font-medium text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:border-white/20 ${padCls} ${
+        className={`liquid-input inline-flex items-center justify-between gap-2 font-medium text-[var(--text-primary)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:border-[var(--border-strong)] ${padCls} ${
           open ? "border-[var(--accent-primary)]/60" : ""
         } ${className}`}
       >
@@ -401,12 +389,12 @@ export function LiquidSelect<T extends string | number>({
                     onChange(opt.value);
                     setOpen(false);
                   }}
-                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
+                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs cursor-pointer ${
                     isSelected
-                      ? "bg-[var(--accent-primary-bg)] text-white border border-[var(--accent-primary)]/35"
+                      ? "bg-[var(--accent-primary-bg)] text-[var(--text-primary)] border border-[var(--accent-primary)]/35"
                       : isFocused
-                        ? "bg-white/[0.08] text-white border border-transparent"
-                        : "text-[var(--text-secondary)] hover:bg-white/[0.08] hover:text-white border border-transparent"
+                        ? "bg-[var(--obsidian-hover)] text-[var(--text-primary)] border border-transparent"
+                        : "text-[var(--text-secondary)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)] border border-transparent"
                   }`}
                 >
                   <div className="min-w-0 flex-1">
@@ -419,7 +407,7 @@ export function LiquidSelect<T extends string | number>({
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     {opt.badge && (
-                      <span className="font-mono-tabular rounded bg-white/[0.07] px-1.5 py-0.5 text-[9px] text-[var(--text-secondary)]">
+                      <span className="font-mono-tabular rounded bg-[var(--surface-control)] px-1.5 py-0.5 text-[9px] text-[var(--text-secondary)]">
                         {opt.badge}
                       </span>
                     )}
@@ -464,7 +452,7 @@ export function LiquidSegmented<T extends string | number>({
 
   return (
     <div
-      className={`inline-flex items-center gap-0.5 rounded-xl border border-white/[0.09] bg-black/45 p-1 shadow-[inset_0_2px_6px_rgba(0,0,0,0.45)] ${
+      className={`inline-flex items-center gap-0.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-sunken)] p-1 ${
         fullWidth ? "w-full" : ""
       } ${className}`}
     >
@@ -475,12 +463,12 @@ export function LiquidSegmented<T extends string | number>({
             key={String(opt.value)}
             type="button"
             onClick={() => onChange(opt.value)}
-            className={`inline-flex items-center justify-center font-medium transition-all duration-150 cursor-pointer whitespace-nowrap ${
+            className={`inline-flex items-center justify-center font-medium transition-[border-color,color] duration-150 cursor-pointer whitespace-nowrap ${
               fullWidth ? "flex-1" : ""
             } ${itemSize} ${
               active
-                ? "border border-[var(--accent-primary)]/45 bg-[var(--accent-primary-bg)] text-white shadow-[0_0_16px_-4px_var(--accent-primary-glow),inset_0_1px_0_rgba(255,255,255,0.22)]"
-                : "border border-transparent text-[var(--text-secondary)] hover:bg-white/[0.05] hover:text-white"
+                ? "border border-[var(--border-specular-cyan)] bg-[var(--accent-primary-bg)] text-[var(--accent-primary-soft)] font-semibold"
+                : "border border-transparent text-[var(--text-secondary)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)]"
             }`}
           >
             {opt.icon}
@@ -552,8 +540,8 @@ export function SegmentedVuMeter({
                     }
                   : undefined
               }
-              className={`h-full flex-1 rounded-[2px] transition-colors duration-75 ${
-                lit ? "" : "bg-white/[0.07]"
+              className={`h-full flex-1 rounded-[2px] ${
+                lit ? "" : "bg-[var(--surface-control-hover)]"
               }`}
             />
           );

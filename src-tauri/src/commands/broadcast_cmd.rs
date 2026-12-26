@@ -184,6 +184,7 @@ pub async fn broadcast_stop_record(
 
     let _ = app.emit("mincapture://library-updated", &record);
     crate::sync_tray_recording_indicator(&app);
+    crate::notify_media_saved_if_in_tray(&app, false, &record.title, record.duration_ms);
     Ok(record)
 }
 
@@ -226,6 +227,7 @@ pub async fn broadcast_save_replay(
     }
 
     let _ = app.emit("mincapture://library-updated", &record);
+    crate::notify_media_saved_if_in_tray(&app, true, &record.title, record.duration_ms);
     Ok(record)
 }
 
@@ -329,14 +331,33 @@ pub async fn broadcast_stop_virtual_cam(
 }
 
 #[tauri::command]
+pub fn broadcast_fetch_preview_frame(
+    state: State<'_, AppState>,
+    target: String,
+    since_seq: u64,
+) -> tauri::ipc::Response {
+    let is_preview = target == "preview";
+    match state.broadcast.latest_preview_packet(is_preview, since_seq) {
+        Some(pkt) => tauri::ipc::Response::new(pkt.as_ref().clone()),
+        None => tauri::ipc::Response::new(Vec::new()),
+    }
+}
+
+#[tauri::command]
+pub fn broadcast_set_preview_visible(state: State<'_, AppState>, visible: bool) {
+    state.broadcast.set_preview_visible(visible);
+}
+
+#[tauri::command]
 pub fn open_broadcast_popout(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    let alpha = state
+    state.broadcast.set_preview_visible(true);
+    let (alpha, theme_mode) = state
         .settings
         .read()
-        .map(|s| s.glass_alpha)
-        .unwrap_or(205);
+        .map(|s| (s.glass_alpha, s.theme_mode.clone()))
+        .unwrap_or_else(|_| (205, "dark".to_string()));
     if let Some(win) = app.get_webview_window("broadcast") {
-        let _ = vibrancy::apply_obsidian_glass(&win, alpha);
+        let _ = vibrancy::apply_obsidian_glass(&win, alpha, &theme_mode);
         let _ = win.unminimize();
         let _ = win.show();
         let _ = win.set_focus();

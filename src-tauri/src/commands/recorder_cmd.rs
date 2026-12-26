@@ -305,6 +305,15 @@ pub async fn stop_recording(
         db.insert_capture(&record).map_err(|e| e.to_string())?;
     }
 
+    let open_studio = state
+        .settings
+        .read()
+        .map(|s| s.open_studio_after_capture)
+        .unwrap_or(true);
+    if !open_studio {
+        crate::notify_media_saved_if_in_tray(&app, false, &record.title, record.duration_ms);
+    }
+
     let _ = app.emit("mincapture://recording-saved", &record);
     Ok(record)
 }

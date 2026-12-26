@@ -1015,8 +1015,64 @@ pub fn transition_mode_id(kind: &str) -> u32 {
     }
 }
 
+/// Zero-JPEG strided RGBA downscaler packed as a compact binary IPC frame:
+/// `[width: u32 LE][height: u32 LE][seq_lo: u32 LE][RGBA8 pixels...]`.
+/// Eliminates CPU JPEG encoding (Rust) and CPU JPEG decoding (WebView2) for low-latency preview.
+pub fn encode_preview_rgba_packet(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    seq: u64,
+) -> Option<Vec<u8>> {
+    if width < 2 || height < 2 || rgba.len() < (width as usize) * (height as usize) * 4 {
+        return None;
+    }
+    let max_dim = width.max(height);
+    let step = if max_dim > 960 {
+        max_dim.div_ceil(960)
+    } else {
+        1
+    };
+    let out_w = (width / step).max(1);
+    let out_h = (height / step).max(1);
+    let pixel_bytes = (out_w as usize) * (out_h as usize) * 4;
+
+    let mut packet = Vec::with_capacity(12 + pixel_bytes);
+    packet.extend_from_slice(&out_w.to_le_bytes());
+    packet.extend_from_slice(&out_h.to_le_bytes());
+    packet.extend_from_slice(&((seq & 0xFFFF_FFFF) as u32).to_le_bytes());
+
+    if step == 1 {
+        let total = (width as usize) * (height as usize) * 4;
+        packet.extend_from_slice(&rgba[..total]);
+        return Some(packet);
+    }
+
+    let in_row_stride = (width as usize) * 4;
+    let step_u = step as usize;
+    let step_px = step_u * 4;
+    packet.resize(12 + pixel_bytes, 0);
+    let out_pixels = &mut packet[12..];
+    let out_row_stride = (out_w as usize) * 4;
+
+    for y in 0..out_h as usize {
+        let in_row = &rgba[y * step_u * in_row_stride..(y * step_u + 1) * in_row_stride];
+        let out_row = &mut out_pixels[y * out_row_stride..(y + 1) * out_row_stride];
+        for (dst, src) in out_row
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(in_row.chunks_exact(step_px))
+        {
+            dst.copy_from_slice(&src[..4]);
+        }
+    }
+
+    Some(packet)
+}
+
 /// Zero-copy strided RGBA -> downscaled RGB JPEG encoder intended to run on a background worker
-/// thread so preview encoding never blocks the 60 FPS GPU compositor or video recording loop.
+/// thread or on-demand fallback endpoint.
 pub fn encode_preview_jpeg_fast(
     rgba: &[u8],
     width: u32,
@@ -1103,5 +1159,34 @@ mod tests {
             produced, 3,
             "1st frame warms pipeline, frames 2..4 must return RGBA"
         );
+    }
+
+    #[test]
+    fn preview_rgba_packet_downscales_and_encodes_header() {
+        // 1920x1080 -> step 2 -> 960x540
+        let w = 1920u32;
+        let h = 1080u32;
+        let mut rgba = vec![0u8; (w * h * 4) as usize];
+        // Stamp first pixel with Studio Crimson #D4455D
+        rgba[0] = 0xD4;
+        rgba[1] = 0x45;
+        rgba[2] = 0x5D;
+        rgba[3] = 0xFF;
+
+        let pkt = encode_preview_rgba_packet(&rgba, w, h, 42).expect("packet");
+        let out_w = u32::from_le_bytes(pkt[0..4].try_into().unwrap());
+        let out_h = u32::from_le_bytes(pkt[4..8].try_into().unwrap());
+        let seq = u32::from_le_bytes(pkt[8..12].try_into().unwrap());
+        assert_eq!(out_w, 960);
+        assert_eq!(out_h, 540);
+        assert_eq!(seq, 42);
+        assert_eq!(pkt.len(), 12 + (960 * 540 * 4));
+        assert_eq!(&pkt[12..16], &[0xD4, 0x45, 0x5D, 0xFF]);
+
+        // Vertical 1080x1920 -> step 2 -> 540x960
+        let v_rgba = vec![255u8; (1080 * 1920 * 4) as usize];
+        let v_pkt = encode_preview_rgba_packet(&v_rgba, 1080, 1920, 7).expect("vertical");
+        assert_eq!(u32::from_le_bytes(v_pkt[0..4].try_into().unwrap()), 540);
+        assert_eq!(u32::from_le_bytes(v_pkt[4..8].try_into().unwrap()), 960);
     }
 }

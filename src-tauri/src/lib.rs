@@ -27,6 +27,7 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_notification::NotificationExt;
 
 use crate::platform::vibrancy;
 use crate::state::AppState;
@@ -450,7 +451,91 @@ pub fn sync_tray_recording_indicator(app: &AppHandle) {
         if let Some(def_icon) = app.default_window_icon().cloned() {
             let _ = tray.set_icon(Some(def_icon));
         }
-        let _ = tray.set_tooltip(Some("MinCapture — Obsidian Capture Studio"));
+        let _ = tray.set_tooltip(Some("MinCapture — Capture & Broadcast Studio"));
+    }
+}
+
+/// Formats localized Windows native notification title & body for saved recordings and replay clips.
+pub fn format_background_media_notification(
+    is_vi: bool,
+    is_replay: bool,
+    title: &str,
+    duration_ms: Option<u64>,
+) -> (String, String) {
+    let dur_suffix = duration_ms
+        .filter(|&ms| ms > 0)
+        .map(|ms| format!(" ({:.1}s)", ms as f64 / 1000.0))
+        .unwrap_or_default();
+
+    if is_replay {
+        if is_vi {
+            (
+                "MinCapture — Đã lưu clip Replay".to_string(),
+                format!("{title}{dur_suffix}"),
+            )
+        } else {
+            (
+                "MinCapture — Replay Clip Saved".to_string(),
+                format!("{title}{dur_suffix}"),
+            )
+        }
+    } else if is_vi {
+        (
+            "MinCapture — Đã lưu bản ghi màn hình".to_string(),
+            format!("{title}{dur_suffix}"),
+        )
+    } else {
+        (
+            "MinCapture — Recording Saved".to_string(),
+            format!("{title}{dur_suffix}"),
+        )
+    }
+}
+
+fn is_window_active_on_screen(win: &tauri::WebviewWindow) -> bool {
+    let visible = win.is_visible().unwrap_or(false);
+    let minimized = win.is_minimized().unwrap_or(false);
+    visible && !minimized
+}
+
+/// Dispatches a native OS notification via `tauri-plugin-notification` when both studio
+/// windows (`main` and `broadcast`) are hidden in the system tray or minimized.
+pub fn notify_media_saved_if_in_tray(
+    app: &AppHandle,
+    is_replay: bool,
+    title: &str,
+    duration_ms: Option<u64>,
+) {
+    let main_active = app
+        .get_webview_window("main")
+        .map(|w| is_window_active_on_screen(&w))
+        .unwrap_or(false);
+    let broadcast_active = app
+        .get_webview_window("broadcast")
+        .map(|w| is_window_active_on_screen(&w))
+        .unwrap_or(false);
+
+    if main_active || broadcast_active {
+        return;
+    }
+
+    let state = app.state::<AppState>();
+    let is_vi = state
+        .settings
+        .read()
+        .map(|s| s.language.starts_with("vi"))
+        .unwrap_or(true);
+    let (notif_title, notif_body) =
+        format_background_media_notification(is_vi, is_replay, title, duration_ms);
+
+    if let Err(err) = app
+        .notification()
+        .builder()
+        .title(&notif_title)
+        .body(&notif_body)
+        .show()
+    {
+        tracing::warn!("Failed dispatching native OS notification: {err}");
     }
 }
 
@@ -464,11 +549,15 @@ fn setup_system_tray(app: &AppHandle, settings: &AppSettings) -> tauri::Result<(
 
     TrayIconBuilder::with_id("mincapture-tray")
         .icon(icon)
-        .tooltip("MinCapture — Obsidian Capture Studio")
+        .tooltip("MinCapture — Capture & Broadcast Studio")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app_handle, event| match event.id.as_ref() {
             "tray_open" => {
+                app_handle
+                    .state::<AppState>()
+                    .broadcast
+                    .set_preview_visible(true);
                 if let Some(w) = app_handle.get_webview_window("main") {
                     vibrancy::restore_window_after_capture(&w);
                 }
@@ -489,6 +578,10 @@ fn setup_system_tray(app: &AppHandle, settings: &AppSettings) -> tauri::Result<(
                 let _ = app_handle.emit("mincapture://hotkey", "record");
             }
             "tray_broadcast" => {
+                app_handle
+                    .state::<AppState>()
+                    .broadcast
+                    .set_preview_visible(true);
                 if let Some(w) = app_handle.get_webview_window("broadcast") {
                     vibrancy::restore_window_after_capture(&w);
                     let _ = app_handle.emit_to(
@@ -519,6 +612,10 @@ fn setup_system_tray(app: &AppHandle, settings: &AppSettings) -> tauri::Result<(
             } = event
             {
                 let app_handle = tray.app_handle();
+                app_handle
+                    .state::<AppState>()
+                    .broadcast
+                    .set_preview_visible(true);
                 if let Some(w) = app_handle.get_webview_window("main") {
                     vibrancy::restore_window_after_capture(&w);
                 }
@@ -549,6 +646,7 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
         ))
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol("mincapture", |ctx, request| {
             if request.method() == tauri::http::Method::OPTIONS {
@@ -640,22 +738,31 @@ pub fn run() {
                 }
             }
 
-            // 5. Live Broadcast GPU Compositor 30 FPS Program / Preview stream
+            // 5. Legacy Broadcast JPEG endpoint (encoded on-demand from cached RGBA; primary UI uses binary IPC)
             if path == "/broadcast/program.jpg" || path == "/broadcast/preview.jpg" {
                 let is_prev = path.ends_with("preview.jpg");
-                if let Ok(cache) = state.broadcast.preview_cache.read() {
-                    let data = if is_prev {
-                        cache.preview_jpeg.as_ref().or(cache.program_jpeg.as_ref())
+                let frame = state.broadcast.preview_cache.read().ok().and_then(|cache| {
+                    let rgba = if is_prev {
+                        cache.preview_rgba.as_ref().or(cache.program_rgba.as_ref())
                     } else {
-                        cache.program_jpeg.as_ref()
-                    };
-                    if let Some(jpg) = data {
+                        cache.program_rgba.as_ref()
+                    }?;
+                    Some((rgba.clone(), cache.raw_width, cache.raw_height))
+                });
+                if let Some((rgba, w, h)) = frame {
+                    let mut scratch = Vec::new();
+                    if let Some(jpg) = mincapture_core::broadcast::compositor::encode_preview_jpeg_fast(
+                        &rgba,
+                        w,
+                        h,
+                        &mut scratch,
+                    ) {
                         return Response::builder()
                             .status(StatusCode::OK)
                             .header(header::CONTENT_TYPE, "image/jpeg")
                             .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
                             .header(header::CACHE_CONTROL, "no-store")
-                            .body(jpg.as_ref().clone())
+                            .body(jpg)
                             .unwrap_or_else(|_| empty_response(StatusCode::INTERNAL_SERVER_ERROR));
                     }
                 }
@@ -672,15 +779,24 @@ pub fn run() {
                 .unwrap_or_default();
 
             if let Some(main_win) = app.get_webview_window("main") {
-                let _ = vibrancy::apply_obsidian_glass(&main_win, settings.glass_alpha);
+                let _ = vibrancy::apply_obsidian_glass(
+                    &main_win,
+                    settings.glass_alpha,
+                    &settings.theme_mode,
+                );
             }
             if let Some(bc_win) = app.get_webview_window("broadcast") {
-                let _ = vibrancy::apply_obsidian_glass(&bc_win, settings.glass_alpha);
+                let _ = vibrancy::apply_obsidian_glass(
+                    &bc_win,
+                    settings.glass_alpha,
+                    &settings.theme_mode,
+                );
             }
             if let Some(hud_win) = app.get_webview_window("recorder-hud") {
                 let _ = vibrancy::apply_obsidian_glass(
                     &hud_win,
                     settings.glass_alpha.saturating_add(10),
+                    &settings.theme_mode,
                 );
                 let _ = vibrancy::set_exclude_from_capture(
                     &hud_win,
@@ -727,6 +843,14 @@ pub fn run() {
                     if minimize {
                         api.prevent_close();
                         let _ = window.hide();
+                        let popout_visible = window
+                            .app_handle()
+                            .get_webview_window("broadcast")
+                            .and_then(|w| w.is_visible().ok())
+                            .unwrap_or(false);
+                        if !popout_visible {
+                            state.broadcast.set_preview_visible(false);
+                        }
                     } else {
                         state.shutdown_all();
                         window.app_handle().exit(0);
@@ -739,6 +863,18 @@ pub fn run() {
                         "mincapture://broadcast-popout-visible",
                         false,
                     );
+                    let main_visible = window
+                        .app_handle()
+                        .get_webview_window("main")
+                        .and_then(|w| w.is_visible().ok())
+                        .unwrap_or(false);
+                    if !main_visible {
+                        window
+                            .app_handle()
+                            .state::<AppState>()
+                            .broadcast
+                            .set_preview_visible(false);
+                    }
                 } else if label == "overlay" {
                     api.prevent_close();
                     let app_handle = window.app_handle().clone();
@@ -844,6 +980,8 @@ pub fn run() {
             commands::broadcast_cmd::broadcast_unregister_vcam,
             commands::broadcast_cmd::broadcast_start_virtual_cam,
             commands::broadcast_cmd::broadcast_stop_virtual_cam,
+            commands::broadcast_cmd::broadcast_fetch_preview_frame,
+            commands::broadcast_cmd::broadcast_set_preview_visible,
             commands::broadcast_cmd::open_broadcast_popout,
             commands::broadcast_cmd::close_broadcast_popout,
             commands::updater_cmd::get_app_version,
@@ -867,5 +1005,22 @@ mod tests {
         assert_eq!(parse_byte_range("bytes=1000-", 1000), Some(Err(())));
         assert_eq!(parse_byte_range("bytes=500-100", 1000), Some(Err(())));
         assert_eq!(parse_byte_range("bytes=-0", 1000), Some(Err(())));
+    }
+
+    #[test]
+    fn formats_bilingual_tray_notifications_for_recording_and_replay() {
+        let (t_vi, b_vi) =
+            format_background_media_notification(true, false, "Demo_01", Some(12_500));
+        assert!(t_vi.contains("MinCapture"));
+        assert!(t_vi.contains("bản ghi"));
+        assert_eq!(b_vi, "Demo_01 (12.5s)");
+
+        let (t_en, b_en) =
+            format_background_media_notification(false, true, "Highlight_02", Some(30_000));
+        assert_eq!(t_en, "MinCapture — Replay Clip Saved");
+        assert_eq!(b_en, "Highlight_02 (30.0s)");
+
+        let (_, b_no_dur) = format_background_media_notification(false, false, "Clip", None);
+        assert_eq!(b_no_dur, "Clip");
     }
 }

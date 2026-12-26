@@ -129,7 +129,7 @@ export function CommandPalette({
         subtitle: t("hub.actions.ocrDesc"),
         shortcut: settings?.hotkeys.captureOcr || "Ctrl+Shift+O",
         icon: ScanText,
-        accent: "text-cyan-300",
+        accent: "text-[var(--accent-primary-soft)]",
         run: () => startCapture("ocr"),
       },
       {
@@ -256,19 +256,19 @@ export function CommandPalette({
         className="obsidian-elevated w-full max-w-xl overflow-hidden rounded-2xl border border-white/15"
       >
         {/* Search Header */}
-        <div className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3">
+        <div className="flex items-center gap-3 border-b border-[var(--border-hairline)] px-4 py-3">
           <Search className="h-4 w-4 shrink-0 text-[var(--accent-primary-soft)]" />
           <input
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("command.placeholder")}
-            className="flex-1 bg-transparent text-sm text-white placeholder:text-[var(--text-muted)] focus:outline-none"
+            className="flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-white/45 hover:bg-white/10 hover:text-white cursor-pointer"
+            className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -293,18 +293,18 @@ export function CommandPalette({
                   type="button"
                   onMouseEnter={() => setCursor(idx)}
                   onClick={() => void item.run()}
-                  className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition cursor-pointer ${
+                  className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left cursor-pointer ${
                     active
-                      ? "bg-[var(--accent-primary-bg)] border border-[var(--accent-primary)]/40 text-white shadow-[0_0_18px_-6px_var(--accent-primary-glow)]"
-                      : "border border-transparent text-[var(--text-secondary)] hover:bg-white/[0.05] hover:text-white"
+                      ? "bg-[var(--accent-primary-bg)] border border-[var(--accent-primary)]/40 text-[var(--text-primary)]"
+                      : "border border-transparent text-[var(--text-secondary)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)]"
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-black/40">
-                      <Icon className={`h-4 w-4 ${item.accent || "text-white/80"}`} />
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]">
+                      <Icon className={`h-4 w-4 ${item.accent || "text-[var(--text-secondary)]"}`} />
                     </div>
                     <div className="min-w-0">
-                      <div className="truncate text-xs font-semibold text-white">
+                      <div className="truncate text-xs font-semibold text-[var(--text-primary)]">
                         {item.title}
                       </div>
                       {item.subtitle && (
@@ -325,7 +325,7 @@ export function CommandPalette({
         </div>
 
         {/* Footer Hint */}
-        <div className="flex items-center justify-between border-t border-white/[0.07] bg-black/30 px-4 py-2 text-[10px] text-[var(--text-muted)]">
+        <div className="flex items-center justify-between border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 py-2 text-[10px] text-[var(--text-muted)]">
           <span>{t("command.hint")}</span>
           <div className="flex items-center gap-1.5">
             <KbdShortcut keys="↑↓" />

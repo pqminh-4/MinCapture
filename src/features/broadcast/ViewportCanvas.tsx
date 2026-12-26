@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { isTauriRuntime, safeListen } from "../../lib/tauri-runtime";
 import {
   ArrowRightLeft,
   Maximize2,
@@ -11,7 +11,6 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { broadcastFrameUrl } from "../../lib/media-url";
 import { api } from "../../lib/tauri-api";
 import { getEditableScene, useBroadcastStore } from "../../stores/useBroadcastStore";
 import { GlassButton } from "../../components/obsidian/GlassPrimitives";
@@ -95,82 +94,99 @@ function LiveFeedPane({
     orig: SourceTransform;
   } | null>(null);
 
-  // Zero-re-render async pull loop using <img> painted straight onto <canvas>.
+  // Zero-JPEG VSync-paced binary IPC frame pull:
+  // Fetches `[w: u32, h: u32, seq: u32][RGBA8]` directly via Tauri v2 IPC Response and paints
+  // straight into <canvas> via ImageData without HTTP image churn or CPU JPEG encode/decode.
   useEffect(() => {
+    if (!isTauriRuntime()) return;
+
     let disposed = false;
     let inFlight = false;
     let latestSeq = 0;
     let lastDrawnSeq = 0;
+    let rafId: number | null = null;
+    let pendingPacket: ArrayBuffer | null = null;
 
-    const pullNext = () => {
-      if (disposed || inFlight || latestSeq <= lastDrawnSeq) return;
-      const targetSeq = latestSeq;
-      inFlight = true;
+    const paintBuffer = (buf: ArrayBuffer) => {
+      if (disposed || buf.byteLength < 12) return;
+      const view = new DataView(buf);
+      const w = view.getUint32(0, true);
+      const h = view.getUint32(4, true);
+      const seq = view.getUint32(8, true);
+      const expected = 12 + w * h * 4;
+      if (w === 0 || h === 0 || buf.byteLength < expected) return;
 
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.decoding = "async";
-      img.onload = () => {
-        const canvas = canvasRef.current;
-        if (!disposed && canvas && img.naturalWidth > 0 && img.naturalHeight > 0) {
-          if (canvas.width !== img.naturalWidth || canvas.height !== img.naturalHeight) {
-            canvas.width = img.naturalWidth;
-            canvas.height = img.naturalHeight;
-          }
-          const ctx = canvas.getContext("2d", { alpha: false });
-          if (ctx) {
-            ctx.drawImage(img, 0, 0);
-          }
-          lastDrawnSeq = targetSeq;
-          if (!hasFrameRef.current) {
-            hasFrameRef.current = true;
-            setHasFrame(true);
-          }
-        }
-        inFlight = false;
-        if (!disposed && latestSeq > lastDrawnSeq) {
-          pullNext();
-        }
-      };
-      img.onerror = () => {
-        inFlight = false;
-        if (!disposed && latestSeq > lastDrawnSeq) {
-          lastDrawnSeq = targetSeq;
-        }
-      };
-      img.src = broadcastFrameUrl(target, targetSeq);
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      const ctx = canvas.getContext("2d", { alpha: false });
+      if (!ctx) return;
+
+      const pixels = new Uint8ClampedArray(buf, 12, w * h * 4);
+      ctx.putImageData(new ImageData(pixels, w, h), 0, 0);
+      if (seq > lastDrawnSeq) {
+        lastDrawnSeq = seq;
+      }
+      if (!hasFrameRef.current) {
+        hasFrameRef.current = true;
+        setHasFrame(true);
+      }
     };
 
-    // Kick initial pull in case frames are already cached in backend
-    {
-      const probeImg = new Image();
-      probeImg.crossOrigin = "anonymous";
-      probeImg.onload = () => {
-        const canvas = canvasRef.current;
-        if (!disposed && canvas && probeImg.naturalWidth > 0 && probeImg.naturalHeight > 0) {
-          canvas.width = probeImg.naturalWidth;
-          canvas.height = probeImg.naturalHeight;
-          const ctx = canvas.getContext("2d", { alpha: false });
-          ctx?.drawImage(probeImg, 0, 0);
-          if (!hasFrameRef.current) {
-            hasFrameRef.current = true;
-            setHasFrame(true);
-          }
-        }
-      };
-      probeImg.src = broadcastFrameUrl(target, 0);
-    }
+    const schedulePaint = (buf: ArrayBuffer) => {
+      pendingPacket = buf;
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        const nextBuf = pendingPacket;
+        pendingPacket = null;
+        if (nextBuf) paintBuffer(nextBuf);
+      });
+    };
 
-    const unlistenPromise = listen<FrameTickPayload>("mincapture://broadcast-frame", (ev) => {
+    const pullNext = async () => {
+      if (disposed || inFlight || document.hidden) return;
+      inFlight = true;
+      try {
+        const buf = await api.broadcastFetchPreviewFrame(target, lastDrawnSeq);
+        if (!disposed && buf && buf.byteLength >= 12) {
+          schedulePaint(buf);
+        }
+      } catch {
+        // Ignore transient IPC race on shutdown
+      } finally {
+        inFlight = false;
+        if (!disposed && !document.hidden && latestSeq > lastDrawnSeq) {
+          void pullNext();
+        }
+      }
+    };
+
+    // Initial pull in case frames are already cached in backend
+    void pullNext();
+
+    const onVisibility = () => {
+      if (!document.hidden && !disposed) {
+        void pullNext();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    const unlistenPromise = safeListen<FrameTickPayload>("mincapture://broadcast-frame", (ev) => {
       if (target === "preview" && !ev.payload.hasPreview) return;
       if (ev.payload.seq > latestSeq) {
         latestSeq = ev.payload.seq;
-        pullNext();
+        void pullNext();
       }
     });
 
     return () => {
       disposed = true;
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      document.removeEventListener("visibilitychange", onVisibility);
       unlistenPromise.then((u) => u()).catch(() => {});
     };
   }, [target]);
@@ -327,7 +343,7 @@ function LiveFeedPane({
             }
           }}
           style={{ aspectRatio: `${canvasWidth} / ${canvasHeight}` }}
-          className="liquid-stage relative max-h-full max-w-full rounded-2xl select-none"
+          className="liquid-stage relative h-full max-h-full max-w-full rounded-2xl select-none"
         >
           {/* Live GPU Compositor Canvas clipped cleanly to rounded border */}
           <div className="pointer-events-none h-full w-full overflow-hidden rounded-2xl">
@@ -531,6 +547,19 @@ export function ViewportCanvas({
   const deleteSource = useBroadcastStore((s) => s.deleteSource);
   const tBarProgress = useBroadcastStore((s) => s.tBarProgress);
   const setTBarProgress = useBroadcastStore((s) => s.setTBarProgress);
+
+  // Sync window visibility to Rust BroadcastEngine so hidden/minimized windows incur 0% preview CPU
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    const syncVisibility = () => {
+      void api.broadcastSetPreviewVisible(!document.hidden).catch(() => {});
+    };
+    syncVisibility();
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", syncVisibility);
+    };
+  }, []);
 
   const editableScene = getEditableScene(project);
   const programScene =

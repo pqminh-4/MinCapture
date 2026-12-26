@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { safeListen } from "./lib/tauri-runtime";
 import {
   Home,
   Video,
@@ -154,7 +154,7 @@ export function MainApp() {
     window.addEventListener("keydown", onGlobalKey);
 
     const register = <T,>(event: string, handler: (payload: T) => void | Promise<void>) => {
-      const promise = listen<T>(event, (ev) => {
+      const promise = safeListen<T>(event, (ev) => {
         if (!cancelled) void handler(ev.payload);
       });
       return () => {
@@ -230,8 +230,11 @@ export function MainApp() {
 
       register<CaptureRecord>("mincapture://recording-saved", async (payload) => {
         await refreshLibrary();
-        setActiveCapture(payload, true);
-        await api.showMainWindow();
+        const openStudio = useAppStore.getState().settings?.openStudioAfterCapture ?? true;
+        setActiveCapture(payload, openStudio);
+        if (openStudio) {
+          await api.showMainWindow();
+        }
         pushToast(i18n.t("toast.recordSaved"), "success");
       }),
 
@@ -306,11 +309,11 @@ export function MainApp() {
     };
   }, [bootstrap, pushToast, refreshLibrary, refreshMonitors, setActiveCapture, setQuickRecorder]);
 
-  const primaryNav: { id: NavTab; label: string; icon: typeof Home }[] = [
-    { id: "hub", label: t("nav.hub"), icon: Home },
-    { id: "broadcast", label: t("nav.broadcast"), icon: Video },
-    { id: "studio", label: t("nav.studio"), icon: PenTool },
-    { id: "library", label: t("nav.library"), icon: FolderKanban },
+  const primaryNav: { id: NavTab; label: string; icon: typeof Home; tint: string }[] = [
+    { id: "hub", label: t("nav.hub"), icon: Home, tint: "text-[#ea788b]" },
+    { id: "broadcast", label: t("nav.broadcast"), icon: Video, tint: "text-amber-400" },
+    { id: "studio", label: t("nav.studio"), icon: PenTool, tint: "text-sky-400" },
+    { id: "library", label: t("nav.library"), icon: FolderKanban, tint: "text-emerald-400" },
   ];
 
   const isBroadcasting = broadcastStatus.recording || broadcastStatus.streaming;
@@ -334,15 +337,15 @@ export function MainApp() {
                   key={item.id}
                   onClick={() => setActiveTab(item.id)}
                   title={item.label}
-                  className={`group relative flex h-11 w-11 items-center justify-center rounded-xl transition-all duration-150 cursor-pointer ${
+                  className={`group relative flex h-11 w-11 items-center justify-center rounded-xl transition-[border-color,opacity,transform] duration-150 cursor-pointer ${
                     active
                       ? "liquid-rail-active"
-                      : "border border-transparent text-[var(--text-secondary)] hover:border-white/[0.09] hover:bg-white/[0.07] hover:text-white"
+                      : `border border-transparent ${item.tint} opacity-80 hover:opacity-100 hover:border-[var(--border-hairline)] hover:bg-[var(--obsidian-hover)]`
                   }`}
                 >
                   <Icon className="h-[19px] w-[19px]" />
                   {item.id === "broadcast" && isBroadcasting && (
-                    <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.95)] animate-pulse" />
+                    <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
                   )}
                 </button>
               );
@@ -351,28 +354,28 @@ export function MainApp() {
 
           {/* Bottom Quick-Capture Mini Triggers + Settings */}
           <div className="flex flex-col items-center gap-1.5">
-            <div className="flex flex-col items-center gap-1.5 border-y border-white/[0.07] py-2.5">
+            <div className="flex flex-col items-center gap-1.5 border-y border-[var(--border-hairline)] py-2.5">
               <button
                 onClick={() => void handleTriggerCapture("region")}
                 title={t("hub.actions.region")}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-[var(--accent-primary-soft)] hover:border-[var(--accent-primary)]/45 hover:bg-[var(--accent-primary-bg)] transition cursor-pointer"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-control)] text-[var(--accent-primary-soft)] hover:border-[var(--accent-primary)]/45 hover:bg-[var(--accent-primary-bg)] transition-[border-color] cursor-pointer"
               >
                 <Crop className="h-4 w-4" />
               </button>
               <button
                 onClick={() => void handleTriggerCapture("ocr")}
                 title={t("hub.actions.ocr")}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-sky-300 hover:border-sky-400/45 hover:bg-sky-500/15 transition cursor-pointer"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-control)] text-sky-400 hover:border-sky-400/45 hover:bg-sky-500/15 transition-[border-color] cursor-pointer"
               >
                 <ScanText className="h-4 w-4" />
               </button>
               <button
                 onClick={() => void handleTriggerCapture("record")}
                 title={isQuickRecording ? t("recorder.stop") : t("hub.actions.record")}
-                className={`relative flex h-9 w-9 items-center justify-center rounded-xl border transition cursor-pointer ${
+                className={`relative flex h-9 w-9 items-center justify-center rounded-xl border transition-[border-color] cursor-pointer ${
                   isQuickRecording
-                    ? "border-rose-400/60 bg-rose-500/25 text-rose-200 animate-pulse"
-                    : "border-white/[0.08] bg-white/[0.04] text-rose-300 hover:border-rose-400/45 hover:bg-rose-500/18"
+                    ? "border-rose-400/60 bg-rose-500/25 text-rose-300 animate-pulse"
+                    : "border-[var(--border-hairline)] bg-[var(--surface-control)] text-rose-400 hover:border-rose-400/45 hover:bg-rose-500/18"
                 }`}
               >
                 <Radio className="h-4 w-4" />
@@ -382,10 +385,10 @@ export function MainApp() {
             <button
               onClick={() => setActiveTab("settings")}
               title={t("nav.settings")}
-              className={`mt-1 flex h-10 w-10 items-center justify-center rounded-xl transition-all duration-150 cursor-pointer ${
+              className={`mt-1 flex h-10 w-10 items-center justify-center rounded-xl transition-[border-color,opacity] duration-150 cursor-pointer ${
                 activeTab === "settings"
                   ? "liquid-rail-active"
-                  : "border border-transparent text-[var(--text-secondary)] hover:border-white/[0.09] hover:bg-white/[0.07] hover:text-white"
+                  : "border border-transparent text-[var(--text-secondary)] hover:border-[var(--border-hairline)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)]"
               }`}
             >
               <SettingsIcon className="h-[18px] w-[18px]" />

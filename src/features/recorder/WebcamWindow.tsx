@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Circle, Square, FlipHorizontal2, X, CameraOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/tauri-api";
+import { safeGetCurrentWindow, safeListen } from "../../lib/tauri-runtime";
 import { useSyncWindowSettings } from "../../lib/window-sync";
 
 export function WebcamWindow() {
   const { t } = useTranslation();
   const settings = useSyncWindowSettings();
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const win = useMemo(() => getCurrentWindow(), []);
+  const win = useMemo(() => safeGetCurrentWindow(), []);
 
   const [active, setActive] = useState(false);
   const [shape, setShape] = useState<"circle" | "squircle" | "rounded">("circle");
@@ -32,13 +31,13 @@ export function WebcamWindow() {
     let eventReceived = false;
 
     win
-      .isVisible()
+      ?.isVisible()
       .then((vis) => {
         if (mounted && !eventReceived) setActive(vis);
       })
       .catch(() => {});
 
-    const unlisten = listen<boolean>("mincapture://webcam-active", (ev) => {
+    const unlisten = safeListen<boolean>("mincapture://webcam-active", (ev) => {
       eventReceived = true;
       if (mounted) setActive(Boolean(ev.payload));
     });
@@ -93,10 +92,10 @@ export function WebcamWindow() {
         : "rounded-2xl";
 
   return (
-    <div className="group relative flex h-screen w-screen items-center justify-center p-2 select-none">
+    <div className="dark-surface group relative flex h-screen w-screen items-center justify-center p-2 select-none">
       <div
         data-tauri-drag-region
-        className={`relative h-full w-full overflow-hidden border-2 border-white/25 bg-[#080a10] shadow-[0_18px_48px_rgba(0,0,0,0.75),0_0_24px_-4px_var(--accent-primary-glow)] cursor-grab active:cursor-grabbing ${radiusClass}`}
+        className={`relative h-full w-full overflow-hidden border-2 border-white/25 bg-[#121419] shadow-[0_18px_48px_rgba(0,0,0,0.72),0_0_24px_-4px_var(--accent-primary-glow)] cursor-grab active:cursor-grabbing ${radiusClass}`}
       >
         {error ? (
           <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-white/60 pointer-events-none">

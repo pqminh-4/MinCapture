@@ -1,69 +1,63 @@
 <p align="center">
-  <img src="assets/brand/mincapture-icon-master.png" alt="MinCapture Aurora Liquid Glass Logo" width="128" height="128" />
+  <img src="assets/brand/mincapture-icon-master.png" alt="MinCapture MinLogo v2.0" width="128" height="128" />
 </p>
 
-# MinCapture — Windows 11 Native Capture, Local OCR & DX12 Broadcast Studio
+# MinCapture — Studio Crimson Capture, Local OCR & DX12 Broadcast Studio
 
-**MinCapture** là ứng dụng chụp ảnh màn hình, chú thích vector, quay màn hình 60 FPS tăng tốc GPU, phòng thu phát sóng chuẩn OBS + Virtual Camera 64-bit và nhận diện chữ cục bộ (100% Offline OCR) được xây dựng chuyên sâu cho **Windows 11** trên kiến trúc **Pure Rust Native Iced 0.14 (`crates/mincapture-iced` + `minstudio-ui` v2 Laser Cyan-Indigo `#22D3EE -> #4F46E5 -> #38BDF8`)** kết nối trực tiếp không FFI vào **`crates/mincapture-core`** (không cần WebView2, không cần .NET runtime, truyền khung hình RGBA8 trực tiếp Zero-JPEG ở 60 FPS).
+**MinCapture** là bộ công cụ desktop Windows 11 kết hợp chụp màn hình 6 chế độ, Annotation Studio vector + Beautify, quay màn hình 60 FPS tăng tốc GPU, phòng thu phát sóng chuẩn OBS (`wgpu` DX12 + DirectShow Virtual Camera 64-bit) và nhận diện chữ 100% Offline OCR — xây dựng trên kiến trúc **Tauri v2 + React 19 + Rust Workspace (`mincapture-core`)**.
 
 ## Kiến trúc Workspace
 
-- `crates/mincapture-core`: Thư viện lõi Rust (WGC/DXGI Capture, `wgpu` DX12 GPU Compositor, WASAPI Audio Mixer + RNNoise/Gate/Compressor/Limiter, PP-OCRv5 ONNX + WinRT Fallback, SQLite FTS5, FFmpeg pipeline/trimmer, DirectShow Shared-Memory Virtual Cam, Native Ed25519 Auto-Updater).
-- `crates/mincapture-iced`: **Giao diện chính thức Pure Rust Native Iced 0.14 (`MinCapture.exe`)** — kiến trúc đa cửa sổ `iced::daemon` (Main Studio, Overlay toàn màn hình trong suốt + Kính lúp 8x + Chú thích vector inline, PinWindow nổi luôn ở trên cùng, Recorder HUD ẩn khỏi video quay, Input HUD xuyên chuột), System Tray Win32 và Phím tắt toàn cục `RegisterHotKey`.
+- `crates/mincapture-core`: Lõi Rust (WGC/DXGI Capture, `wgpu` DX12 GPU Compositor Zero-JPEG preview, WASAPI 4-Track Audio Mixer + RNNoise/Gate/Compressor/Limiter, PP-OCRv5 ONNX + WinRT Fallback, SQLite FTS5, FFmpeg pipeline/trimmer, DirectShow Shared-Memory Virtual Cam).
+- `src-tauri`: Ứng dụng Tauri v2 đa cửa sổ (7 cửa sổ đồng bộ theme & DWM Acrylic Vibrancy, Binary IPC preview, `tauri-plugin-updater` Ed25519, `tauri-plugin-notification`, `tauri-plugin-autostart`).
+- `src`: Giao diện React 19 + Tailwind CSS v4 theo hệ thẩm mỹ **Studio Crimson Craft** (Dark Charcoal `#121419` & **Warm Porcelain Light** `#F7F5F4`), đồng bộ 3 bảng accent động & song ngữ Tiếng Việt / English.
 - `vcam-filter`: Bộ lọc nguồn DirectShow 64-bit C++ (`mincapture-vcam64.dll`) kèm harness kiểm thử COM `test_vcam_com.exe`.
-- `crates/mincapture-ffi`, `native-ui` (Avalonia) & `src-tauri`: Nhánh cũ (đã được thay thế chính thức bởi `crates/mincapture-iced`).
 
 ## Tính năng nổi bật
 
-- **Giao diện Windows 11 Native Aurora Liquid Glass (DWM Acrylic)**: Xuyên thấu mượt từ Windows DWM, không WebView2, khởi động tức thì, hỗ trợ song ngữ **Tiếng Việt / English**, **Command Palette (`Ctrl+K`)** và khay hệ thống đầy đủ.
-- **Chụp ảnh màn hình thông minh**:
-  - Chụp vùng chọn tự do đa màn hình hỗn hợp DPI với **Kính lúp 8x** (zero-allocation), tự động bắt viền cửa sổ (`DWMWA_EXTENDED_FRAME_BOUNDS`), và **8 tay nắm kéo chỉnh lại vùng chọn** sau khi thả chuột.
-  - Chụp toàn màn hình (kèm hộp thoại **chọn màn hình đa màn**), hẹn giờ (`0s / 3s / 5s / 10s`), **Chụp cuộn trang dài** tự động ghép ảnh không đường nối.
-  - **Lấy mã màu Eyedropper** bấm `C` đổi nhanh `HEX / RGB / HSL / OKLCH` và **Quét mã QR / Barcode offline** (`rxing`).
-  - **Ghim ảnh nổi lên màn hình (Pin-to-Screen)** giữ đúng tỉ lệ khi cuộn zoom, chỉnh độ mờ (`Ctrl + Scroll`) và quét **Local OCR** trực tiếp trên ảnh đang ghim.
-- **Skia Annotation Studio & Beautify**:
-  - Chú thích vector sắc nét: Chọn/Di chuyển/Co giãn/Xóa (`Select`), Mũi tên, Khung, Elip, Đường thẳng, Bút vẽ, Highlight, Đánh số bước `1-2-3`, nhập chữ **đa dòng trực tiếp trên ảnh (Inline Text)**, Cắt ảnh không phá hủy hoàn tác được (`Non-destructive Crop`), Zoom (`Ctrl+Scroll`), Pan (chuột giữa) và Undo/Redo.
-  - Bảo mật dữ liệu nhạy cảm đốt cứng vào pixel ảnh thật: **Gaussian Blur** (`SKImageFilter.CreateBlur`), **Pixelate Mosaic**, và **Che đặc (Redact)**.
-  - **Beautify Mockup**: 6 phối màu nền gradient, khung cửa sổ **macOS / Windows 11**, tỉ lệ khung hình (`Auto / 16:9 / 4:3 / 1:1`), bóng đổ mềm đa lớp và xuất **RGBA8 trực tiếp sang Rust** không qua trung gian PNG/Base64.
-- **OCR Cục bộ 100% Offline & Tìm kiếm SQLite FTS5**:
-  - Suy luận trực tiếp bằng **ONNX Runtime (`ort`)** với **PP-OCRv5** (xác thực `manifest.json` + SHA-256, hoặc nhập `.onnx` cục bộ) kèm dự phòng **Windows WinRT OCR**.
-  - Lập chỉ mục **SQLite FTS5** tìm kiếm ảnh chụp theo chữ bên trong ảnh (hỗ trợ tiếng Việt không dấu).
-- **MinCapture Broadcast Studio & Virtual Camera (chuẩn OBS Studio)**:
-  - **7 loại nguồn DX12 GPU**: Màn hình (WGC), Cửa sổ (HWND), Webcam, Hình ảnh/Logo, Văn bản động, Nền Gradient, và Video/GIF Media lặp.
-  - **Studio Mode (Preview / Program + T-Bar)**, chuyển cảnh GPU (*Cut*, *Fade*, *Obsidian Wipe*, *Slide Left/Right*, *Zoom*), **Bộ lọc WGSL** (*Chroma Key*, *Color Correction*, *Opacity*, *Corner Radius*, *Border*, *Rotation*, *Flip*).
-  - **Bàn trộn âm thanh WASAPI + DSP**: Stereo Peak/RMS VU meters, **RNNoise AI**, *Noise Gate*, *Compressor*, *Limiter*, *Sync Offset (ms)*, Mono downmix, và **Ma trận 4-Track (Track 1–4)**.
-  - **Virtual Camera DirectShow 64-bit (`mincapture-vcam64.dll`)** tương thích Zoom / Chrome / Teams / OBS, **Replay Buffer**, **RTMP/RTMPS Livestream** (che ẩn Stream Key), ghi `.mkv` an toàn + tự động Remux `.mp4`, và **Tách cửa sổ đa màn hình**.
+- **Studio Crimson Craft & Warm Porcelain Light (7 cửa sổ đồng bộ)**: Chuyển tức thì Dark / Light / System trên toàn bộ cửa sổ chính, Broadcast Popout, Overlay, Pin, Recorder HUD, Webcam và Input HUD; tích hợp **Command Palette (`Ctrl+K`)** và thông báo OS bản địa khi ẩn dưới khay hệ thống.
+- **6 chế độ chụp thông minh**:
+  - Chụp vùng chọn đa màn hình hỗn hợp DPI với **Kính lúp 8x**, tự động bắt viền cửa sổ và 8 tay nắm chỉnh lại vùng chọn.
+  - Chụp toàn màn hình đa màn hình, hẹn giờ (`0s / 3s / 5s / 10s`), **Chụp cuộn trang dài** tự động ghép ảnh.
+  - **Eyedropper** (`HEX / RGB / HSL / OKLCH`), **Quét mã QR/Barcode offline** (`rxing`), và **Pin-to-Screen** hỗ trợ OCR trực tiếp.
+- **Annotation Studio & Beautify**:
+  - Đầy đủ công cụ vector (Mũi tên, Khung, Elip, Đường thẳng, Bút vẽ, Highlight, Text đa dòng inline, Đánh số bước, Blur, Pixelate, Redact, Non-destructive Crop, Zoom/Pan, Undo/Redo) kèm 6 nền Beautify & khung cửa sổ.
+- **100% Offline OCR & SQLite FTS5**:
+  - Nhận diện chữ Tiếng Việt có dấu + Tiếng Anh + Code bằng **PP-OCRv5 ONNX Runtime (`ort`)** xác thực SHA-256 + dự phòng WinRT OCR, tìm kiếm toàn văn trong Thư viện.
+- **Broadcast Studio `wgpu` DX12 60 FPS & Virtual Camera 64-bit**:
+  - 7 loại nguồn, Studio Mode (Preview / Program + T-Bar), luồng xem trước **Zero-JPEG Binary IPC** tự tạm dừng khi ẩn xuống khay, Chroma Key WGSL, Audio DSP 4-Track (RNNoise AI, Gate, Compressor, Limiter), Replay Buffer, RTMP Livestream và `mincapture-vcam64.dll` (Zoom / Chrome / Teams / OBS).
 - **Quay màn hình nhanh 60 FPS & Video Trimmer**:
-  - Thanh HUD ẩn khỏi video (`WDA_EXCLUDEFROMCAPTURE`), Pause/Resume theo phân đoạn `.mkv`, **Webcam PiP** (Tròn / Squircle / Bo góc), **Input HUD** (sóng click chuột + lịch sử phím toàn màn hình), và **Video Trimmer** cắt đoạn xuất **MP4 / GIF 2-Pass / Animated WebP**.
+  - HUD ẩn khỏi video (`WDA_EXCLUDEFROMCAPTURE`), Webcam PiP, Input HUD sóng click chuột toàn màn hình, và trình cắt xuất **MP4 / GIF 2-Pass / Animated WebP**.
 
-## Khởi chạy & Đóng gói
+## Khởi chạy & Kiểm định
 
 ```powershell
-# 1. Biên dịch Virtual Camera DirectShow 64-bit & chạy COM test
-powershell -ExecutionPolicy Bypass -File ./scripts/build-vcam.ps1
+# 1. Cài đặt dependencies & biên dịch Virtual Camera DirectShow 64-bit
+pnpm install --frozen-lockfile
+pnpm run build:vcam
 
-# 2. Chạy toàn bộ unit test Rust cho Core & Native Iced
-cargo test -p mincapture-core -p mincapture-iced
+# 2. Chạy cổng kiểm định Frontend & Rust Workspace
+pnpm test
+pnpm run build
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 
-# 3. Khởi chạy trực tiếp MinCapture Pure Rust Native Iced
-cargo run -p mincapture-iced
-
-# 4. Build Release & đóng gói bộ cài NSIS Windows 11 (perMachine Admin)
-cargo build -p mincapture-iced --release
-powershell -ExecutionPolicy Bypass -File ./scripts/build-native-release.ps1
+# 3. Chạy phát triển hoặc đóng gói bộ cài Windows (NSIS + MSI)
+pnpm tauri dev
+pnpm tauri build --bundles nsis,msi
 ```
 
-## Tự động cập nhật (Native Ed25519 Auto-Updater) & Phát hành
+## Tự động cập nhật (Ed25519) & Phát hành
 
-MinCapture tích hợp bộ cập nhật native ngay trong `mincapture-core` đọc manifest `latest-native.json` từ GitHub Releases và xác thực chữ ký **Ed25519 (Minisign)** trước khi khởi chạy bộ cài NSIS (`perMachine`, tự động dừng tiến trình cũ và đăng ký lại `mincapture-vcam64.dll`).
+MinCapture sử dụng `tauri-plugin-updater` đối chiếu manifest `latest.json` trên GitHub Releases với xác thực chữ ký **Ed25519 (Minisign)** trước khi khởi chạy bộ cài NSIS (`perMachine`, tự động đăng ký `mincapture-vcam64.dll`).
 
 ```powershell
-# 1. Đồng bộ số phiên bản trên tất cả 7 tệp cấu hình (Cargo, csproj, NSI, Tauri, package.json)
-powershell -ExecutionPolicy Bypass -File ./scripts/bump-version.ps1 0.2.0
+# 1. Đồng bộ số phiên bản trên toàn bộ workspace
+powershell -ExecutionPolicy Bypass -File ./scripts/bump-version.ps1 0.5.0
 
 # 2. Commit & đẩy tag để kích hoạt GitHub Actions (.github/workflows/release.yml)
-git add .
-git commit -m "chore(release): bump version to v0.2.0"
-git tag v0.2.0
-git push origin main --tags
+git add Cargo.toml Cargo.lock package.json src-tauri/tauri.conf.json src/stores/useAppStore.ts src/lib/tauri-runtime.ts
+git commit -m "chore(release): bump version to v0.5.0"
+git tag -a v0.5.0 -m "MinCapture v0.5.0"
+git push origin main v0.5.0
 ```

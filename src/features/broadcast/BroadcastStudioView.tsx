@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { safeListen } from "../../lib/tauri-runtime";
 import {
   Plus,
   Trash2,
@@ -179,25 +179,25 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
       if (!cancelled) setGpuError(String(err));
     });
 
-    const unStats = listen<BroadcastRuntimeStatus>(
+    const unStats = safeListen<BroadcastRuntimeStatus>(
       "mincapture://broadcast-stats",
       (ev) => {
         if (!cancelled) setStatus(ev.payload);
       }
     );
-    const unMeters = listen<ChannelMeterReading[]>(
+    const unMeters = safeListen<ChannelMeterReading[]>(
       "mincapture://broadcast-meters",
       (ev) => {
         if (!cancelled) setMeters(ev.payload);
       }
     );
-    const unProj = listen<BroadcastProject>(
+    const unProj = safeListen<BroadcastProject>(
       "mincapture://broadcast-project-updated",
       (ev) => {
         if (!cancelled) setProject(ev.payload);
       }
     );
-    const unErr = listen<string>("mincapture://broadcast-error", (ev) => {
+    const unErr = safeListen<string>("mincapture://broadcast-error", (ev) => {
       if (!cancelled) setGpuError(ev.payload);
     });
 
@@ -403,7 +403,7 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
           <button
             onClick={() => refreshDevices()}
             title="Refresh Displays / Windows / Webcams / Audio Devices"
-            className="liquid-pill flex h-8 w-8 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:border-[var(--accent-primary)]/40 hover:text-white transition cursor-pointer"
+            className="liquid-pill flex h-8 w-8 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:border-[var(--accent-primary)]/40 hover:text-[var(--text-primary)] transition-[border-color] cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5" />
           </button>
@@ -411,7 +411,7 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
           <button
             onClick={() => setOutputOpen(true)}
             title={t("broadcast.outputSettings")}
-            className="liquid-pill inline-flex h-8 items-center gap-1.5 rounded-xl px-2.5 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent-primary)]/40 hover:text-white transition cursor-pointer"
+            className="liquid-pill inline-flex h-8 items-center gap-1.5 rounded-xl px-2.5 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent-primary)]/40 hover:text-[var(--text-primary)] transition-[border-color] cursor-pointer"
           >
             <Settings2 className="h-3.5 w-3.5 text-[var(--accent-primary-soft)]" />
             <span className="hidden lg:inline">{t("broadcast.outputSettings")}</span>
@@ -494,8 +494,8 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
       <div className="grid h-[272px] shrink-0 grid-cols-12 gap-2.5 px-4 pb-3 pt-1">
         {/* Dock 1: Scenes (2 cols) */}
         <section className="obsidian-panel col-span-2 flex min-h-0 flex-col rounded-2xl overflow-hidden">
-          <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-2">
-            <span className="text-[11px] font-semibold tracking-wide text-white/95 truncate">
+          <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-3 py-2">
+            <span className="text-[11px] font-semibold tracking-wide text-[var(--text-primary)] truncate">
               {t("broadcast.scenes")}
             </span>
             <button
@@ -600,8 +600,8 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
 
         {/* Dock 2: Sources Z-Order Stack (3 cols) */}
         <section className="obsidian-panel col-span-3 flex min-h-0 flex-col rounded-2xl overflow-hidden">
-          <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-2">
-            <span className="text-[11px] font-semibold tracking-wide text-white/95 truncate">
+          <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-3 py-2">
+            <span className="text-[11px] font-semibold tracking-wide text-[var(--text-primary)] truncate">
               {t("broadcast.sources")}
             </span>
             <div className="flex items-center gap-0.5">
@@ -740,8 +740,8 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
 
         {/* Dock 3: Pro Multi-Channel Audio Mixer (4 cols — Dual Peak + RMS VU + Liquid Faders) */}
         <section className="obsidian-panel col-span-4 flex min-h-0 flex-col rounded-2xl overflow-hidden">
-          <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-2">
-            <span className="text-[11px] font-semibold tracking-wide text-white/95 truncate">
+          <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-3 py-2">
+            <span className="text-[11px] font-semibold tracking-wide text-[var(--text-primary)] truncate">
               {t("broadcast.audioMixer")}
             </span>
             <div className="flex items-center gap-0.5">
@@ -864,8 +864,8 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
 
         {/* Dock 4: Studio Controls + Transition Selector (3 cols) */}
         <section className="obsidian-panel col-span-3 flex min-h-0 flex-col rounded-2xl overflow-hidden">
-          <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-2">
-            <span className="text-[11px] font-semibold tracking-wide text-white/95 truncate">
+          <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-3 py-2">
+            <span className="text-[11px] font-semibold tracking-wide text-[var(--text-primary)] truncate">
               {t("broadcast.controls")}
             </span>
             <span className="font-mono-tabular text-[10px] text-[var(--text-muted)]">
@@ -917,7 +917,7 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
                 disabled={busyOp}
                 onClick={handleToggleVirtualCam}
                 className={`flex-1 rounded-full py-1 text-xs ${
-                  status.virtualCamActive ? "ring-2 ring-cyan-200/50" : ""
+                  status.virtualCamActive ? "ring-2 ring-[var(--accent-primary-soft)]/60" : ""
                 }`}
               >
                 <Camera className="h-3.5 w-3.5" />
@@ -948,7 +948,7 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
                 onClick={handleToggleReplay}
                 className={`flex-1 rounded-full py-1 text-xs ${
                   status.replayBufferActive
-                    ? "ring-2 ring-cyan-300/50"
+                    ? "ring-2 ring-[var(--accent-secondary-soft)]/60"
                     : "opacity-90 hover:opacity-100"
                 }`}
               >
@@ -1029,7 +1029,7 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
               </h3>
               <button
                 onClick={() => setSceneModal(null)}
-                className="rounded-lg p-1 text-white/50 hover:bg-white/10 hover:text-white cursor-pointer"
+                className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>

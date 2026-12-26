@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::broadcast::audio_mixer::BroadcastAudioEngine;
 use crate::broadcast::compositor::{
-    encode_preview_jpeg_fast, transition_mode_id, GpuCompositor,
+    encode_preview_rgba_packet, transition_mode_id, GpuCompositor,
 };
 use crate::broadcast::model::{BroadcastProject, BroadcastRuntimeStatus};
 use crate::broadcast::output::{
@@ -23,8 +23,8 @@ use crate::storage::db::CaptureRecord;
 
 #[derive(Default)]
 pub struct BroadcastPreviewCache {
-    pub program_jpeg: Option<Arc<Vec<u8>>>,
-    pub preview_jpeg: Option<Arc<Vec<u8>>>,
+    pub program_packet: Option<Arc<Vec<u8>>>,
+    pub preview_packet: Option<Arc<Vec<u8>>>,
     pub program_rgba: Option<Arc<Vec<u8>>>,
     pub preview_rgba: Option<Arc<Vec<u8>>>,
     pub raw_width: u32,
@@ -160,6 +160,7 @@ pub struct BroadcastEngine {
     dropped_frames: Arc<AtomicU64>,
     total_frames: Arc<AtomicU64>,
     raw_preview_mode: Arc<AtomicBool>,
+    preview_visible: Arc<AtomicBool>,
 }
 
 impl BroadcastEngine {
@@ -186,12 +187,40 @@ impl BroadcastEngine {
             dropped_frames: Arc::new(AtomicU64::new(0)),
             total_frames: Arc::new(AtomicU64::new(0)),
             raw_preview_mode: Arc::new(AtomicBool::new(false)),
+            preview_visible: Arc::new(AtomicBool::new(true)),
         }
     }
 
-    /// Enables zero-JPEG 60 FPS raw RGBA preview delivery for Native GPU UIs (Avalonia).
+    /// Enables zero-copy 60 FPS full-resolution raw RGBA preview delivery.
     pub fn set_raw_preview_mode(&self, enabled: bool) {
         self.raw_preview_mode.store(enabled, Ordering::SeqCst);
+    }
+
+    /// Pauses or resumes UI preview packet generation when the Broadcast window is hidden/minimized.
+    /// Active recordings, Replay Buffer, RTMP streams, and Virtual Camera continue at full 60 FPS.
+    pub fn set_preview_visible(&self, visible: bool) {
+        self.preview_visible.store(visible, Ordering::Relaxed);
+    }
+
+    pub fn is_preview_visible(&self) -> bool {
+        self.preview_visible.load(Ordering::Relaxed)
+    }
+
+    /// Fetches the latest downscaled Zero-JPEG binary RGBA preview packet if newer than `since_seq`.
+    pub fn latest_preview_packet(&self, preview: bool, since_seq: u64) -> Option<Arc<Vec<u8>>> {
+        let cache = self.preview_cache.read().ok()?;
+        if cache.seq == 0 || cache.seq == since_seq {
+            return None;
+        }
+        if preview {
+            cache
+                .preview_packet
+                .as_ref()
+                .or(cache.program_packet.as_ref())
+                .cloned()
+        } else {
+            cache.program_packet.as_ref().cloned()
+        }
     }
 
     /// Returns the latest raw RGBA8 frame `(seq, width, height, pixels)` without JPEG encoding.
@@ -422,6 +451,7 @@ impl BroadcastEngine {
         let dropped_arc = self.dropped_frames.clone();
         let total_arc = self.total_frames.clone();
         let raw_preview_arc = self.raw_preview_mode.clone();
+        let preview_visible_arc = self.preview_visible.clone();
         let save_dir_thread = save_dir;
 
         let join_handle = std::thread::spawn(move || {
@@ -452,41 +482,45 @@ impl BroadcastEngine {
             let mut last_stream_push = Instant::now() - Duration::from_secs(1);
             let mut next_deadline = Instant::now();
 
-            // Dedicated asynchronous JPEG preview encoder thread (used when legacy WebView2 is active)
+            // Dedicated asynchronous Zero-JPEG RGBA preview packetizer thread (never blocks 60 FPS DX12 loop)
             let (preview_tx, preview_rx) =
                 std::sync::mpsc::sync_channel::<PreviewEncodeJob>(1);
             let preview_cache_worker = preview_cache.clone();
             let sink_preview_worker = sink.clone();
             let preview_worker = std::thread::spawn(move || {
-                let mut rgb_scratch: Vec<u8> = Vec::with_capacity(960 * 540 * 3);
+                let mut local_seq: u64 = preview_cache_worker
+                    .read()
+                    .map(|c| c.seq)
+                    .unwrap_or(0);
                 while let Ok(job) = preview_rx.recv() {
-                    let Some(prog_jpg) = encode_preview_jpeg_fast(
+                    let next_seq = local_seq.wrapping_add(1).max(1);
+                    let Some(prog_pkt) = encode_preview_rgba_packet(
                         &job.program_rgba,
                         job.width,
                         job.height,
-                        &mut rgb_scratch,
+                        next_seq,
                     ) else {
                         continue;
                     };
-                    let prev_jpg = job.preview_rgba.as_ref().and_then(|rgba| {
-                        encode_preview_jpeg_fast(rgba, job.width, job.height, &mut rgb_scratch)
+                    let prev_pkt = job.preview_rgba.as_ref().and_then(|rgba| {
+                        encode_preview_rgba_packet(rgba, job.width, job.height, next_seq)
                     });
-                    let has_prev = prev_jpg.is_some();
-                    let seq = if let Ok(mut cache) = preview_cache_worker.write() {
-                        cache.program_jpeg = Some(Arc::new(prog_jpg));
-                        if let Some(pj) = prev_jpg {
-                            cache.preview_jpeg = Some(Arc::new(pj));
-                        }
-                        cache.seq += 1;
-                        cache.seq
-                    } else {
-                        0
-                    };
+                    let has_prev = prev_pkt.is_some();
+                    local_seq = next_seq;
+                    if let Ok(mut cache) = preview_cache_worker.write() {
+                        cache.program_packet = Some(Arc::new(prog_pkt));
+                        cache.preview_packet = prev_pkt.map(Arc::new);
+                        cache.program_rgba = Some(job.program_rgba);
+                        cache.preview_rgba = job.preview_rgba;
+                        cache.raw_width = job.width;
+                        cache.raw_height = job.height;
+                        cache.seq = next_seq;
+                    }
                     emit_event(
                         &sink_preview_worker,
                         "mincapture://broadcast-frame",
                         &FrameTickEvent {
-                            seq,
+                            seq: next_seq,
                             has_preview: has_prev,
                         },
                     );
@@ -603,6 +637,7 @@ impl BroadcastEngine {
                 };
 
                 let raw_mode = raw_preview_arc.load(Ordering::Relaxed);
+                let ui_visible = preview_visible_arc.load(Ordering::Relaxed);
                 let preview_interval = if raw_mode {
                     Duration::from_millis(16)
                 } else {
@@ -611,7 +646,7 @@ impl BroadcastEngine {
                 let need_video = !video_sinks.is_empty()
                     || stream_sink.is_some()
                     || (vcam_tx.is_some() && vcam_distinct_scene.is_none());
-                let need_preview = last_preview_push.elapsed() >= preview_interval;
+                let need_preview = ui_visible && last_preview_push.elapsed() >= preview_interval;
 
                 if let Some(prog_sc) = program_scene {
                     let trans_tuple = if let Some((ref f_id, ref t_id, mode, prog)) = active_tr {
@@ -1535,5 +1570,34 @@ impl BroadcastEngine {
         }
         self.maybe_stop_compositor_if_idle();
         self.snapshot_status(save_dir)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_visibility_and_packet_seq_deduplication_work() {
+        let dir = std::env::temp_dir().join(format!("mincapture_bc_test_{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let engine = BroadcastEngine::init(&dir);
+
+        assert!(engine.is_preview_visible());
+        engine.set_preview_visible(false);
+        assert!(!engine.is_preview_visible());
+        engine.set_preview_visible(true);
+        assert!(engine.is_preview_visible());
+
+        assert!(engine.latest_preview_packet(false, 0).is_none());
+        {
+            let mut cache = engine.preview_cache.write().unwrap();
+            cache.program_packet = Some(Arc::new(vec![1, 2, 3, 4]));
+            cache.seq = 9;
+        }
+        assert!(engine.latest_preview_packet(false, 0).is_some());
+        assert!(engine.latest_preview_packet(false, 9).is_none());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

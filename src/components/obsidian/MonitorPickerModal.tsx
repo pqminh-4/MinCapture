@@ -116,14 +116,14 @@ export function MonitorPickerModal({
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-white/50 hover:bg-white/10 hover:text-white cursor-pointer"
+            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Proportional Physical Multi-Monitor Spatial Map */}
-        <div className="relative flex items-center justify-center rounded-2xl border border-white/[0.08] bg-black/45 p-5">
+        <div className="liquid-stage relative flex items-center justify-center rounded-2xl p-5">
           <div
             className="relative shrink-0"
             style={{

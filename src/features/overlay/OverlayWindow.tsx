@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
 import {
   Copy,
   Download,
@@ -18,6 +17,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/tauri-api";
 import { sessionFrameUrl } from "../../lib/media-url";
+import { safeListen } from "../../lib/tauri-runtime";
 import { useSyncWindowSettings } from "../../lib/window-sync";
 import {
   nextColorFormat,
@@ -132,10 +132,13 @@ export function OverlayWindow() {
 
   useEffect(() => {
     let cancelled = false;
-    api.getActiveSession().then((s) => {
-      if (!cancelled && s) loadSession(s);
-    });
-    const unlisten = listen<CaptureSessionPayload>(
+    api
+      .getActiveSession()
+      .then((s) => {
+        if (!cancelled && s) loadSession(s);
+      })
+      .catch(() => {});
+    const unlisten = safeListen<CaptureSessionPayload>(
       "mincapture://session-ready",
       (ev) => {
         if (!cancelled) loadSession(ev.payload);
@@ -241,7 +244,7 @@ export function OverlayWindow() {
       // Exact cursor pixel inside clamped loupe grid (accurate even at screen corners/edges!)
       const targetGx = Math.max(0, Math.min(readW - 1, px - sx));
       const targetGy = Math.max(0, Math.min(readH - 1, py - sy));
-      lCtx.strokeStyle = "#22d3ee";
+      lCtx.strokeStyle = "#d4455d";
       lCtx.lineWidth = 2;
       lCtx.strokeRect(targetGx * cell + 1, targetGy * cell + 1, cell - 2, cell - 2);
 
@@ -695,7 +698,7 @@ export function OverlayWindow() {
       onMouseDown={handleMouseDown}
       onMouseUp={finishDrag}
       onContextMenu={(e) => e.preventDefault()}
-      className="relative h-screen w-screen overflow-hidden select-none cursor-crosshair bg-black"
+      className="dark-surface relative h-screen w-screen overflow-hidden select-none cursor-crosshair bg-black"
     >
       {/* Frozen Multi-Monitor Frame */}
       <canvas
@@ -797,10 +800,10 @@ export function OverlayWindow() {
             </div>
           )}
 
-          {/* Futuristic Liquid Cyan OCR Laser Sweep */}
+          {/* Studio Crimson OCR Laser Sweep */}
           {ocrRunning && (
-            <div className="pointer-events-none absolute inset-0 overflow-hidden bg-cyan-950/20">
-              <div className="animate-ocr-laser h-10 w-full bg-gradient-to-b from-transparent via-[#22d3ee]/75 to-[#3b82f6]/90 blur-[1px]" />
+            <div className="pointer-events-none absolute inset-0 overflow-hidden bg-[#d4455d]/12">
+              <div className="animate-ocr-laser h-10 w-full bg-gradient-to-b from-transparent via-[#d4455d]/75 to-[#6882a4]/85 blur-[1px]" />
               <div className="absolute inset-0 flex items-center justify-center">
                 <div className="obsidian-elevated flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs text-white">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent-primary-soft)]" />
