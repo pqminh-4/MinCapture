@@ -66,6 +66,7 @@ export interface StudioSnapshot {
 }
 
 interface StudioStore {
+  loadedCaptureId: string | null;
   tool: StudioTool;
   color: string;
   strokeWidth: number;
@@ -96,7 +97,7 @@ interface StudioStore {
   undo: () => void;
   redo: () => void;
   clearAll: () => void;
-  resetForNewCapture: () => void;
+  resetForNewCapture: (captureId?: string | null) => void;
 }
 
 const DEFAULT_BEAUTIFY: BeautifyConfig = {
@@ -121,6 +122,7 @@ function takeSnapshot(s: Pick<StudioStore, "annotations" | "cropRect" | "nextSte
 }
 
 export const useStudioStore = create<StudioStore>((set) => ({
+  loadedCaptureId: null,
   tool: "arrow",
   color: "#d4455d",
   strokeWidth: 4,
@@ -256,8 +258,9 @@ export const useStudioStore = create<StudioStore>((set) => ({
       };
     }),
 
-  resetForNewCapture: () =>
+  resetForNewCapture: (captureId = null) =>
     set({
+      loadedCaptureId: captureId,
       annotations: [],
       selectedId: null,
       cropRect: null,

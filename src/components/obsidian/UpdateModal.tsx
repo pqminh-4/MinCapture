@@ -102,7 +102,7 @@ export function UpdateModal() {
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-secondary)]">
             <span>{t("updater.releaseNotes")}</span>
-            <span className="inline-flex items-center gap-1 text-emerald-300/90">
+            <span className="inline-flex items-center gap-1 text-emerald-400">
               <ShieldCheck className="h-3.5 w-3.5" />
               Ed25519 Signed
             </span>

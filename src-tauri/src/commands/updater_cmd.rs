@@ -279,6 +279,8 @@ pub async fn download_and_install_update(
                 message: msg.clone(),
             },
         );
+        // Notify Broadcast Studio views so preview can recover cleanly if user cancelled UAC
+        let _ = app.emit("mincapture://update-install-aborted", ());
         return Err(msg);
     }
 

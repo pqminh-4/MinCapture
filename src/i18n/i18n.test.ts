@@ -66,4 +66,15 @@ describe("i18n parity and completeness (VI / EN)", () => {
     expect(missingVi).toEqual([]);
     expect(missingEn).toEqual([]);
   });
+
+  it("contains zero legacy 'Obsidian' or 'Sequoia' brand strings in user-facing translations", () => {
+    const legacyVi = viEntries.filter(
+      ([, v]) => typeof v === "string" && /\b(obsidian|sequoia)\b/i.test(v)
+    );
+    const legacyEn = enEntries.filter(
+      ([, v]) => typeof v === "string" && /\b(obsidian|sequoia)\b/i.test(v)
+    );
+    expect(legacyVi).toEqual([]);
+    expect(legacyEn).toEqual([]);
+  });
 });

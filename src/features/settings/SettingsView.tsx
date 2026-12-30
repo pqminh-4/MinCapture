@@ -40,6 +40,78 @@ import type {
   SystemComponentsReport,
 } from "../../lib/types";
 
+const DEFAULT_HOTKEYS = {
+  captureRegion: "Ctrl+Shift+A",
+  captureFullscreen: "Ctrl+Shift+F",
+  captureOcr: "Ctrl+Shift+O",
+  captureScroll: "Ctrl+Shift+S",
+  captureColor: "Ctrl+Shift+C",
+  recordToggle: "Ctrl+Shift+R",
+  pinLast: "Ctrl+Shift+P",
+};
+
+function formatRecordedCombo(e: React.KeyboardEvent): string | null {
+  const modKeys = ["Control", "Shift", "Alt", "Meta"];
+  if (modKeys.includes(e.key)) return null;
+  const parts: string[] = [];
+  if (e.ctrlKey) parts.push("Ctrl");
+  if (e.altKey) parts.push("Alt");
+  if (e.shiftKey) parts.push("Shift");
+  if (e.metaKey) parts.push("Super");
+  let key = e.key;
+  if (key === " ") key = "Space";
+  else if (key.length === 1) key = key.toUpperCase();
+  else if (key.startsWith("Arrow")) key = key.slice(5);
+  parts.push(key);
+  return parts.join("+");
+}
+
+function HotkeyRecorderInput({
+  value,
+  placeholder,
+  onSave,
+}: {
+  value: string;
+  placeholder: string;
+  onSave: (combo: string) => void;
+}) {
+  const [recording, setRecording] = useState(false);
+
+  return (
+    <button
+      type="button"
+      onClick={() => setRecording(true)}
+      onBlur={() => setRecording(false)}
+      onKeyDown={(e) => {
+        if (!recording) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === "Escape") {
+          setRecording(false);
+          return;
+        }
+        if (e.key === "Backspace" || e.key === "Delete") {
+          setRecording(false);
+          onSave("");
+          return;
+        }
+        const combo = formatRecordedCombo(e);
+        if (combo) {
+          setRecording(false);
+          onSave(combo);
+        }
+      }}
+      className={`liquid-input font-mono-tabular w-48 rounded-lg px-3 py-1.5 text-center text-xs transition cursor-pointer ${
+        recording
+          ? "border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/40 text-[var(--text-primary)] animate-pulse"
+          : "text-[var(--accent-primary-soft)] hover:border-[var(--border-strong)]"
+      }`}
+    >
+      {recording ? placeholder : value || "—"}
+    </button>
+  );
+}
+
 export function SettingsView() {
   const { t } = useTranslation();
   const settings = useAppStore((s) => s.settings);
@@ -57,6 +129,7 @@ export function SettingsView() {
   const [draft, setDraft] = useState<AppSettings | null>(settings);
   const [ocrStatus, setOcrStatus] = useState<OcrModelStatus | null>(null);
   const [downloadingOcr, setDownloadingOcr] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState<ComponentProgressEvent | null>(null);
   const [hwProbe, setHwProbe] = useState<HardwareProbe | null>(null);
   const [sysReport, setSysReport] = useState<SystemComponentsReport | null>(null);
   const [checkingSys, setCheckingSys] = useState(false);
@@ -102,6 +175,11 @@ export function SettingsView() {
           if (ev.payload.stage === "error" || ev.payload.stage === "done") {
             setDownloadingFfmpeg(false);
           }
+        } else if (ev.payload.component === "ocr") {
+          setOcrProgress(ev.payload);
+          if (ev.payload.stage === "error" || ev.payload.stage === "done") {
+            setDownloadingOcr(false);
+          }
         }
       }
     );
@@ -132,11 +210,17 @@ export function SettingsView() {
 
   const handleDownloadModels = async () => {
     setDownloadingOcr(true);
+    setOcrProgress({
+      component: "ocr",
+      stage: "downloading",
+      percent: 2,
+      message: t("settings.ocrModels.downloading"),
+    });
     try {
       const status = await api.downloadOcrModels();
       setOcrStatus(status);
       void runSystemCheck();
-      pushToast("PP-OCRv5 ONNX models ready offline!", "success");
+      pushToast(t("settings.ocrModels.readyToast"), "success");
     } catch (err) {
       pushToast(String(err), "error");
     } finally {
@@ -484,6 +568,18 @@ export function SettingsView() {
 
         {section === "hotkeys" && (
           <GlassPanel className="p-5 space-y-3">
+            <div className="flex items-center justify-between gap-3 pb-1">
+              <span className="text-xs text-[var(--text-secondary)]">
+                {t("settings.hotkeyRecordDesc")}
+              </span>
+              <GlassButton
+                size="sm"
+                onClick={() => void commit({ ...draft, hotkeys: { ...DEFAULT_HOTKEYS } })}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                {t("settings.resetHotkeys")}
+              </GlassButton>
+            </div>
             {(
               [
                 ["captureRegion", t("hub.actions.region")],
@@ -500,17 +596,15 @@ export function SettingsView() {
                 className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.06] bg-black/25 px-3.5 py-2.5"
               >
                 <span className="text-xs font-medium text-white">{label}</span>
-                <input
-                  type="text"
+                <HotkeyRecorderInput
                   value={draft.hotkeys[key]}
-                  onChange={(e) =>
-                    setDraft({
+                  placeholder={t("settings.hotkeyRecordHint")}
+                  onSave={(combo) =>
+                    void commit({
                       ...draft,
-                      hotkeys: { ...draft.hotkeys, [key]: e.target.value },
+                      hotkeys: { ...draft.hotkeys, [key]: combo },
                     })
                   }
-                  onBlur={() => void commit(draft)}
-                  className="liquid-input font-mono-tabular w-44 rounded-lg px-3 py-1.5 text-center text-xs text-[var(--accent-primary-soft)]"
                 />
               </div>
             ))}
@@ -550,6 +644,25 @@ export function SettingsView() {
                 </GlassButton>
               </div>
             </div>
+
+            {ocrProgress && (downloadingOcr || ocrProgress.stage === "error") && (
+              <div className="space-y-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-[var(--text-secondary)]">
+                    {ocrProgress.message}
+                  </span>
+                  <span className="font-mono-tabular text-[var(--accent-primary-soft)]">
+                    {Math.round(ocrProgress.percent)}%
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-sunken)]">
+                  <div
+                    className="h-full rounded-full bg-[var(--accent-primary)] transition-[width] duration-150"
+                    style={{ width: `${Math.min(100, Math.max(0, ocrProgress.percent))}%` }}
+                  />
+                </div>
+              </div>
+            )}
 
             {ocrStatus && (
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">

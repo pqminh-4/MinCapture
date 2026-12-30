@@ -6,7 +6,9 @@ use tauri::{AppHandle, Emitter, State};
 
 use crate::capture::screen::crop_rgba_buffer;
 use crate::ocr::engine::LocalOcrManager;
-use crate::ocr::models::{download_default_models, import_local_models, inspect_model_status};
+use crate::ocr::models::{
+    download_default_models_with_progress, import_local_models, inspect_model_status,
+};
 use crate::ocr::{OcrModelStatus, OcrResult};
 use crate::platform::clipboard;
 use crate::state::AppState;
@@ -42,6 +44,7 @@ struct OcrIndexJob {
     capture_id: String,
     file_path: String,
     engine_pref: String,
+    language: String,
     keep_indent: bool,
 }
 
@@ -62,7 +65,13 @@ fn ocr_index_sender() -> &'static mpsc::SyncSender<OcrIndexJob> {
                         let Ok(mut mgr) = job.ocr.lock() else {
                             continue;
                         };
-                        mgr.recognize(&job.models_dir, &rgba, &job.engine_pref, job.keep_indent)
+                        mgr.recognize_with_language(
+                            &job.models_dir,
+                            &rgba,
+                            &job.engine_pref,
+                            &job.language,
+                            job.keep_indent,
+                        )
                     };
                     if let Ok(ocr) = res {
                         if !ocr.full_text.trim().is_empty() {
@@ -141,7 +150,10 @@ pub fn get_ocr_model_status(state: State<'_, AppState>) -> OcrModelStatus {
 }
 
 #[tauri::command]
-pub async fn download_ocr_models(state: State<'_, AppState>) -> Result<OcrModelStatus, String> {
+pub async fn download_ocr_models(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<OcrModelStatus, String> {
     if state
         .ocr_download_busy
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
@@ -152,7 +164,8 @@ pub async fn download_ocr_models(state: State<'_, AppState>) -> Result<OcrModelS
     let _guard = BusyFlagGuard(state.ocr_download_busy.clone());
 
     let models_dir = state.models_dir.clone();
-    let status = download_default_models(&models_dir).await?;
+    let sink = crate::tauri_event_sink(&app);
+    let status = download_default_models_with_progress(&models_dir, Some(&sink)).await?;
     if let Ok(mut guard) = state.ocr.lock() {
         guard.invalidate();
     }
@@ -217,11 +230,12 @@ pub async fn ocr_session_region(
     let ocr_arc = state.ocr.clone();
     let models_dir = state.models_dir.clone();
     let engine_pref = settings.ocr.engine.clone();
+    let language = settings.ocr.language.clone();
     let keep_indent = preserve_code_indent.unwrap_or(settings.ocr.preserve_code_indent);
 
     let result = tokio::task::spawn_blocking(move || {
         let mut mgr = ocr_arc.lock().map_err(|e| e.to_string())?;
-        mgr.recognize(&models_dir, &cropped, &engine_pref, keep_indent)
+        mgr.recognize_with_language(&models_dir, &cropped, &engine_pref, &language, keep_indent)
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -258,6 +272,7 @@ pub async fn ocr_capture_file(
     let ocr_arc = state.ocr.clone();
     let models_dir = state.models_dir.clone();
     let engine_pref = settings.ocr.engine.clone();
+    let language = settings.ocr.language.clone();
     let keep_indent = preserve_code_indent.unwrap_or(settings.ocr.preserve_code_indent);
     let file_path = record.file_path.clone();
 
@@ -266,7 +281,7 @@ pub async fn ocr_capture_file(
             .map_err(|e| format!("Cannot open image for OCR: {e}"))?
             .to_rgba8();
         let mut mgr = ocr_arc.lock().map_err(|e| e.to_string())?;
-        mgr.recognize(&models_dir, &rgba, &engine_pref, keep_indent)
+        mgr.recognize_with_language(&models_dir, &rgba, &engine_pref, &language, keep_indent)
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -302,6 +317,7 @@ pub async fn ocr_image_path(
     let ocr_arc = state.ocr.clone();
     let models_dir = state.models_dir.clone();
     let engine_pref = settings.ocr.engine.clone();
+    let language = settings.ocr.language.clone();
     let keep_indent = preserve_code_indent.unwrap_or(settings.ocr.preserve_code_indent);
 
     tokio::task::spawn_blocking(move || {
@@ -309,7 +325,7 @@ pub async fn ocr_image_path(
             .map_err(|e| format!("Cannot open image: {e}"))?
             .to_rgba8();
         let mut mgr = ocr_arc.lock().map_err(|e| e.to_string())?;
-        mgr.recognize(&models_dir, &rgba, &engine_pref, keep_indent)
+        mgr.recognize_with_language(&models_dir, &rgba, &engine_pref, &language, keep_indent)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -338,6 +354,7 @@ pub fn spawn_background_ocr_index(
         capture_id,
         file_path,
         engine_pref: settings.ocr.engine.clone(),
+        language: settings.ocr.language.clone(),
         keep_indent: settings.ocr.preserve_code_indent,
     };
 

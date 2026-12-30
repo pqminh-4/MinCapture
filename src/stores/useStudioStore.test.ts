@@ -121,4 +121,30 @@ describe("useStudioStore", () => {
     expect(future).toHaveLength(0);
     expect(nextStep).toBe(1);
   });
+
+  it("tracks loadedCaptureId across tab switches and properly undoes strokeWidth changes", () => {
+    const s = useStudioStore.getState();
+    s.resetForNewCapture("cap-42");
+    expect(useStudioStore.getState().loadedCaptureId).toBe("cap-42");
+
+    s.pushAnnotation({
+      id: "line-1",
+      type: "arrow",
+      color: "#d4455d",
+      strokeWidth: 4,
+      x: 0,
+      y: 0,
+      x2: 50,
+      y2: 50,
+    });
+    useStudioStore.getState().setSelectedId("line-1");
+
+    // Simulate LiquidSlider onStart snapshot BEFORE setStrokeWidth mutates annotations
+    useStudioStore.getState().commitHistorySnapshot();
+    useStudioStore.getState().setStrokeWidth(10);
+    expect(useStudioStore.getState().annotations[0].strokeWidth).toBe(10);
+
+    useStudioStore.getState().undo();
+    expect(useStudioStore.getState().annotations[0].strokeWidth).toBe(4);
+  });
 });

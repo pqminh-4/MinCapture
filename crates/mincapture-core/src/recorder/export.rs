@@ -96,6 +96,7 @@ fn run_ffmpeg_with_progress(
     cmd.creation_flags(CREATE_NO_WINDOW);
 
     let mut child = cmd.spawn().map_err(|e| format!("FFmpeg spawn error: {e}"))?;
+    crate::platform::job_object::assign_child_to_kill_job(&child);
     let child_pid = child.id();
 
     let stderr_handle = child.stderr.take().map(|stderr| {

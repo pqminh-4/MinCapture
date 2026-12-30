@@ -199,6 +199,18 @@ impl AppSettings {
         }
         std::fs::create_dir_all(dir)
             .map_err(|e| format!("Cannot create or access save folder '{}': {e}", self.save_dir))?;
+        // Verify actual write permission (create_dir_all returns Ok on existing read-only dirs like C:\Windows)
+        let probe = dir.join(format!(
+            ".mincapture_write_probe_{}",
+            &uuid::Uuid::new_v4().simple().to_string()[..8]
+        ));
+        std::fs::write(&probe, b"ok").map_err(|e| {
+            format!(
+                "Save folder '{}' is not writable (permission denied or read-only): {e}",
+                self.save_dir
+            )
+        })?;
+        let _ = std::fs::remove_file(&probe);
         Ok(())
     }
 
@@ -237,41 +249,8 @@ impl AppSettings {
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
         let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        let unique = &uuid::Uuid::new_v4().simple().to_string()[..8];
-        let tmp = path.with_extension(format!("json.{unique}.tmp"));
-        if let Err(e) = std::fs::write(&tmp, &json) {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(e.to_string());
-        }
-        #[cfg(target_os = "windows")]
-        {
-            use std::os::windows::ffi::OsStrExt;
-            use windows::core::PCWSTR;
-            use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_REPLACE_EXISTING};
-            let src_w: Vec<u16> = tmp.as_os_str().encode_wide().chain(Some(0)).collect();
-            let dst_w: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
-            if unsafe {
-                MoveFileExW(
-                    PCWSTR(src_w.as_ptr()),
-                    PCWSTR(dst_w.as_ptr()),
-                    MOVEFILE_REPLACE_EXISTING,
-                )
-            }
-            .is_ok()
-            {
-                return Ok(());
-            }
-        }
-        if std::fs::rename(&tmp, path).is_err() {
-            let cp = std::fs::copy(&tmp, path);
-            let _ = std::fs::remove_file(&tmp);
-            cp.map_err(|e| e.to_string())?;
-        }
-        Ok(())
+        crate::storage::atomic_fs::write_file_atomic(path, json.as_bytes())
     }
 }
 

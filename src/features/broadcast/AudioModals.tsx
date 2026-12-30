@@ -2,6 +2,7 @@ import { useState } from "react";
 import { X, Wand2, ShieldAlert, Gauge, Activity, Trash2, Mic, Volume2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { GlassButton } from "../../components/obsidian/GlassPrimitives";
+import { ModalShell } from "../../components/obsidian/ModalShell";
 import {
   LiquidSegmented,
   LiquidSelect,
@@ -90,14 +91,10 @@ export function AddAudioChannelModal({
   };
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-md p-6"
+    <ModalShell
+      onClose={onClose}
+      panelClassName="obsidian-elevated w-full max-w-md rounded-2xl p-5 space-y-4"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="obsidian-elevated w-full max-w-md rounded-2xl p-5 space-y-4"
-      >
         <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
           <h3 className="text-sm font-semibold text-white">
             {t("broadcast.addAudio")}
@@ -130,7 +127,7 @@ export function AddAudioChannelModal({
         />
 
         <label className="block space-y-1.5 text-xs">
-          <span className="text-[var(--text-secondary)]">Channel Name</span>
+          <span className="text-[var(--text-secondary)]">{t("broadcast.modals.channelName")}</span>
           <input
             type="text"
             value={name}
@@ -141,12 +138,12 @@ export function AddAudioChannelModal({
         </label>
 
         <div className="space-y-1.5 text-xs">
-          <span className="block text-[var(--text-secondary)]">WASAPI Device</span>
+          <span className="block text-[var(--text-secondary)]">{t("broadcast.modals.wasapiDevice")}</span>
           <LiquidSelect
             value={deviceName}
             onChange={setDeviceName}
             options={[
-              { value: "", label: "System Default" },
+              { value: "", label: t("broadcast.modals.systemDefault") },
               ...devList.map((d) => ({ value: d, label: d })),
             ]}
             className="w-full"
@@ -155,7 +152,7 @@ export function AddAudioChannelModal({
 
         {kind === "mic_input" && (
           <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-black/30 px-3.5 py-2.5 text-xs text-white/90">
-            <span>AI Noise Suppression (RNNoise + Gate + Comp)</span>
+            <span>{t("broadcast.modals.aiNoiseToggle")}</span>
             <LiquidToggle size="sm" checked={enableAiDsp} onChange={setEnableAiDsp} />
           </div>
         )}
@@ -168,8 +165,7 @@ export function AddAudioChannelModal({
             {t("broadcast.addAudio")}
           </GlassButton>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }
 
@@ -187,21 +183,17 @@ export function AudioFiltersModal({
   const patch = (next: Partial<AudioDspConfig>) => onChange({ ...d, ...next });
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-md p-6"
+    <ModalShell
+      onClose={onClose}
+      panelClassName="obsidian-elevated w-full max-w-xl max-h-[85vh] overflow-y-auto rounded-2xl p-5 space-y-4"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="obsidian-elevated w-full max-w-xl max-h-[85vh] overflow-y-auto rounded-2xl p-5 space-y-4"
-      >
         <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
           <div>
             <h3 className="text-sm font-semibold text-white">
               {t("broadcast.audioFilters")} — {channel.name}
             </h3>
             <p className="text-[11px] text-[var(--text-secondary)]">
-              48 kHz Real-Time Rust DSP Chain
+              {t("broadcast.modals.dspSubtitle")}
             </p>
           </div>
           <button
@@ -436,8 +428,7 @@ export function AudioFiltersModal({
             {t("common.done")}
           </GlassButton>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }
 
@@ -463,21 +454,17 @@ export function AdvancedAudioModal({
   };
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-md p-6"
+    <ModalShell
+      onClose={onClose}
+      panelClassName="obsidian-elevated w-full max-w-4xl max-h-[85vh] overflow-auto rounded-2xl p-5 space-y-4"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="obsidian-elevated w-full max-w-4xl max-h-[85vh] overflow-auto rounded-2xl p-5 space-y-4"
-      >
         <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
           <div>
             <h3 className="text-sm font-semibold text-white">
               {t("broadcast.advancedAudio")}
             </h3>
             <p className="text-[11px] text-[var(--text-secondary)]">
-              Track 1 = Master Mix / Stream • Track 2–4 = Isolated Recording Tracks for DaVinci Resolve / Premiere
+              {t("broadcast.modals.multiTrackSubtitle")}
             </p>
           </div>
           <button
@@ -602,7 +589,7 @@ export function AdvancedAudioModal({
                     <button
                       onClick={() => onDeleteChannel(ch.id)}
                       title={t("broadcast.deleteAudio")}
-                      className="rounded-lg p-1.5 text-rose-300/80 hover:bg-rose-500/20 hover:text-rose-200 cursor-pointer"
+                      className="rounded-lg p-1.5 text-rose-400 hover:bg-rose-500/20 hover:text-rose-200 cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -618,7 +605,6 @@ export function AdvancedAudioModal({
             {t("common.done")}
           </GlassButton>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }

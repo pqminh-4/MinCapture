@@ -148,14 +148,25 @@ pub fn reveal_in_explorer(state: State<'_, AppState>, path: String) -> Result<()
 
     #[cfg(target_os = "windows")]
     {
-        if target.is_dir() {
-            std::process::Command::new("explorer")
-                .arg(&path)
+        use std::os::windows::process::CommandExt;
+        // Strip Windows verbatim `\\?\` prefix from canonicalized path so explorer.exe parses it reliably,
+        // and use `raw_arg` so paths with commas, spaces, or Vietnamese diacritics select the exact file.
+        let canon_str = canon.to_string_lossy();
+        let clean = canon_str
+            .strip_prefix(r"\\?\UNC\")
+            .map(|rest| format!(r"\\{rest}"))
+            .or_else(|| canon_str.strip_prefix(r"\\?\").map(|s| s.to_string()))
+            .unwrap_or_else(|| canon_str.into_owned());
+        let escaped = clean.replace('"', "");
+
+        if canon.is_dir() {
+            std::process::Command::new("explorer.exe")
+                .arg(&escaped)
                 .spawn()
                 .map_err(|e| e.to_string())?;
         } else {
-            std::process::Command::new("explorer")
-                .args(["/select,", &path])
+            std::process::Command::new("explorer.exe")
+                .raw_arg(format!("/select,\"{escaped}\""))
                 .spawn()
                 .map_err(|e| e.to_string())?;
         }

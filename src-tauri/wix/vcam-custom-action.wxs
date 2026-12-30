@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <!-- Referenced via tauri.conf.json wix.componentGroupRefs so light.exe links this fragment -->
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="MinCaptureVCamRegComponent" Guid="7C9F4B1E-3D28-4A56-9E0A-2C8B6F1D4A90" Win64="yes">
+        <RegistryValue
+          Root="HKLM"
+          Key="Software\MinCapture\MinCapture"
+          Name="VCamMsiHook"
+          Type="integer"
+          Value="1"
+          KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <ComponentGroup Id="MinCaptureVCamRegGroup">
+      <ComponentRef Id="MinCaptureVCamRegComponent" />
+    </ComponentGroup>
+
+    <!-- Registers and unregisters MinCapture 64-bit DirectShow Virtual Camera during MSI install/uninstall -->
+    <CustomAction
+      Id="RegisterMinCaptureVCam"
+      Directory="INSTALLDIR"
+      ExeCommand='&quot;[System64Folder]regsvr32.exe&quot; /s &quot;[INSTALLDIR]resources\mincapture-vcam64.dll&quot;'
+      Execute="deferred"
+      Impersonate="no"
+      Return="ignore" />
+
+    <CustomAction
+      Id="UnregisterMinCaptureVCam"
+      Directory="INSTALLDIR"
+      ExeCommand='&quot;[System64Folder]regsvr32.exe&quot; /u /s &quot;[INSTALLDIR]resources\mincapture-vcam64.dll&quot;'
+      Execute="deferred"
+      Impersonate="no"
+      Return="ignore" />
+
+    <InstallExecuteSequence>
+      <Custom Action="RegisterMinCaptureVCam" Before="InstallFinalize">NOT Installed OR UPGRADINGPRODUCTCODE</Custom>
+      <Custom Action="UnregisterMinCaptureVCam" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>

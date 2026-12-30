@@ -42,6 +42,7 @@ import { api } from "../../lib/tauri-api";
 import { getEditableScene, useBroadcastStore } from "../../stores/useBroadcastStore";
 import { useAppStore } from "../../stores/useAppStore";
 import { GlassButton } from "../../components/obsidian/GlassPrimitives";
+import { ModalShell } from "../../components/obsidian/ModalShell";
 import {
   LiquidSegmented,
   LiquidSelect,
@@ -198,7 +199,19 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
       }
     );
     const unErr = safeListen<string>("mincapture://broadcast-error", (ev) => {
-      if (!cancelled) setGpuError(ev.payload);
+      if (!cancelled) {
+        setGpuError(ev.payload);
+        if (isPopout) {
+          pushToast(ev.payload, "error");
+        }
+      }
+    });
+    const unUpdateAbort = safeListen<void>("mincapture://update-install-aborted", () => {
+      if (!cancelled) {
+        // Recover compositor preview cleanly if user cancelled the elevated OTA UAC prompt
+        api.broadcastStartPreview().catch(() => {});
+        void refreshStatus();
+      }
     });
 
     return () => {
@@ -207,6 +220,7 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
       unMeters.then((u) => u()).catch(() => {});
       unProj.then((u) => u()).catch(() => {});
       unErr.then((u) => u()).catch(() => {});
+      unUpdateAbort.then((u) => u()).catch(() => {});
       api.broadcastStopPreview().catch(() => {});
     };
   }, []);
@@ -249,8 +263,9 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
       if (status.recording) {
         const rec = await api.broadcastStopRecord();
         await refreshLibrary();
+        const openStudio = useAppStore.getState().settings?.openStudioAfterCapture ?? true;
         if (!isPopout) {
-          setActiveCapture(rec, true);
+          setActiveCapture(rec, openStudio);
         }
         pushToast(`${t("toast.recordSaved")}: ${rec.title}`, "success");
       } else {
@@ -491,7 +506,8 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
       />
 
       {/* Bottom 4-Module Liquid Glass Production Console */}
-      <div className="grid h-[272px] shrink-0 grid-cols-12 gap-2.5 px-4 pb-3 pt-1">
+      {/* Bottom 4-Dock OBS Studio Console (Responsive height for 960x640 / HiDPI 150-200%) */}
+      <div className="grid h-[216px] xl:h-[268px] shrink-0 grid-cols-12 gap-2.5 px-4 pb-3 pt-1">
         {/* Dock 1: Scenes (2 cols) */}
         <section className="obsidian-panel col-span-2 flex min-h-0 flex-col rounded-2xl overflow-hidden">
           <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-3 py-2">
@@ -604,54 +620,13 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
             <span className="text-[11px] font-semibold tracking-wide text-[var(--text-primary)] truncate">
               {t("broadcast.sources")}
             </span>
-            <div className="flex items-center gap-0.5">
-              <button
-                onClick={() => setAddSourceOpen(true)}
-                title={t("broadcast.addSource")}
-                className="rounded-lg p-1 text-[var(--accent-primary-soft)] hover:bg-white/10 cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </button>
-              {selectedSourceId && (
-                <>
-                  <button
-                    onClick={() => void reorderSource(selectedSourceId, "up")}
-                    title="Move Layer Up"
-                    className="rounded-lg p-1 text-white/65 hover:bg-white/10 cursor-pointer"
-                  >
-                    <ArrowUp className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    onClick={() => void reorderSource(selectedSourceId, "down")}
-                    title="Move Layer Down"
-                    className="rounded-lg p-1 text-white/65 hover:bg-white/10 cursor-pointer"
-                  >
-                    <ArrowDown className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    onClick={() => setEditSourceId(selectedSourceId)}
-                    title={t("broadcast.editSource")}
-                    className="rounded-lg p-1 text-sky-300 hover:bg-white/10 cursor-pointer"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    onClick={() => setFilterSourceId(selectedSourceId)}
-                    title={t("broadcast.filters")}
-                    className="rounded-lg p-1 text-[var(--accent-titanium)] hover:bg-white/10 cursor-pointer"
-                  >
-                    <Sliders className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    onClick={() => void deleteSource(selectedSourceId)}
-                    title="Remove Source"
-                    className="rounded-lg p-1 text-rose-300 hover:bg-rose-500/20 cursor-pointer"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </>
-              )}
-            </div>
+            <button
+              onClick={() => setAddSourceOpen(true)}
+              title={t("broadcast.addSource")}
+              className="rounded-lg p-1 text-[var(--accent-primary-soft)] hover:bg-white/10 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
           </div>
 
           <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
@@ -663,79 +638,159 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
               displaySources.map((src) => {
                 const Icon = sourceIcon(src.kind.type);
                 const selected = src.id === selectedSourceId;
+                const mediaKind = src.kind.type === "media" ? src.kind : null;
                 return (
                   <div
                     key={src.id}
                     onClick={() => setSelectedSourceId(src.id)}
                     onDoubleClick={() => setEditSourceId(src.id)}
-                    title={`${src.name} — Double-click to edit`}
-                    className={`flex items-center justify-between gap-1.5 rounded-xl px-2.5 py-2 text-xs transition cursor-pointer ${
+                    title={src.name}
+                    className={`rounded-xl px-2.5 py-1.5 text-xs transition cursor-pointer ${
                       selected
                         ? "border border-[var(--accent-primary)]/45 bg-[var(--accent-primary-bg)] text-white shadow-[0_0_16px_-6px_var(--accent-primary-glow)]"
                         : "border border-white/[0.05] bg-black/20 text-[var(--text-secondary)] hover:border-white/15 hover:bg-white/[0.06] hover:text-white"
                     }`}
                   >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary-soft)]" />
-                      <span className="truncate font-medium">{src.name}</span>
-                      {src.filters.chromaKey.enabled && (
-                        <span className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 font-mono-tabular text-[9px] text-emerald-300">
-                          CK
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary-soft)]" />
+                        <span className="truncate font-medium">{src.name}</span>
+                        {src.filters.chromaKey.enabled && (
+                          <span className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 font-mono-tabular text-[9px] text-emerald-300">
+                            CK
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        {mediaKind && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void updateSource(src.id, {
+                                kind: { ...mediaKind, muted: !mediaKind.muted },
+                              });
+                            }}
+                            title={mediaKind.muted ? t("broadcast.unmuteMedia") : t("broadcast.muteMedia")}
+                            className={`rounded-md p-1 cursor-pointer ${
+                              mediaKind.muted
+                                ? "text-rose-300 hover:bg-rose-500/20"
+                                : "text-emerald-300 hover:bg-white/10"
+                            }`}
+                          >
+                            {mediaKind.muted ? (
+                              <VolumeX className="h-3 w-3" />
+                            ) : (
+                              <Volume2 className="h-3 w-3" />
+                            )}
+                          </button>
+                        )}
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void updateSource(src.id, { visible: !src.visible });
+                          }}
+                          className={`rounded-md p-1 cursor-pointer ${
+                            src.visible
+                              ? "text-[var(--accent-primary-soft)] hover:bg-white/10"
+                              : "text-white/25 hover:text-white/60"
+                          }`}
+                        >
+                          {src.visible ? (
+                            <Eye className="h-3.5 w-3.5" />
+                          ) : (
+                            <EyeOff className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void updateSource(src.id, { locked: !src.locked });
+                          }}
+                          className={`rounded-md p-1 cursor-pointer ${
+                            src.locked
+                              ? "text-amber-300 hover:bg-white/10"
+                              : "text-white/30 hover:text-white/70"
+                          }`}
+                        >
+                          {src.locked ? (
+                            <Lock className="h-3 w-3" />
+                          ) : (
+                            <Unlock className="h-3 w-3" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                    {mediaKind && selected && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="mt-1.5 flex items-center gap-2 border-t border-white/[0.06] pt-1.5"
+                      >
+                        <LiquidSlider
+                          size="sm"
+                          min={0}
+                          max={150}
+                          step={5}
+                          value={Math.round((mediaKind.volume ?? 1) * 100)}
+                          onChange={(pct) =>
+                            void updateSource(src.id, {
+                              kind: { ...mediaKind, volume: pct / 100, muted: pct === 0 },
+                            })
+                          }
+                          className="flex-1"
+                          ariaLabel="Media Volume"
+                        />
+                        <span className="font-mono-tabular w-8 text-right text-[10px] text-[var(--text-muted)]">
+                          {mediaKind.muted ? "0%" : `${Math.round((mediaKind.volume ?? 1) * 100)}%`}
                         </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedSourceId(src.id);
-                          setEditSourceId(src.id);
-                        }}
-                        title={t("broadcast.editSource")}
-                        className="rounded-md p-1 text-white/55 hover:bg-white/10 hover:text-[var(--accent-primary-soft)] cursor-pointer"
-                      >
-                        <Pencil className="h-3 w-3" />
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void updateSource(src.id, { visible: !src.visible });
-                        }}
-                        className={`rounded-md p-1 cursor-pointer ${
-                          src.visible
-                            ? "text-[var(--accent-primary-soft)] hover:bg-white/10"
-                            : "text-white/25 hover:text-white/60"
-                        }`}
-                      >
-                        {src.visible ? (
-                          <Eye className="h-3.5 w-3.5" />
-                        ) : (
-                          <EyeOff className="h-3.5 w-3.5" />
-                        )}
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void updateSource(src.id, { locked: !src.locked });
-                        }}
-                        className={`rounded-md p-1 cursor-pointer ${
-                          src.locked
-                            ? "text-amber-300 hover:bg-white/10"
-                            : "text-white/30 hover:text-white/70"
-                        }`}
-                      >
-                        {src.locked ? (
-                          <Lock className="h-3 w-3" />
-                        ) : (
-                          <Unlock className="h-3 w-3" />
-                        )}
-                      </button>
-                    </div>
+                      </div>
+                    )}
                   </div>
                 );
               })
             )}
           </div>
+
+          {selectedSourceId && (
+            <div className="flex items-center justify-between border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1">
+              <div className="flex items-center gap-0.5">
+                <button
+                  onClick={() => void reorderSource(selectedSourceId, "up")}
+                  title={t("broadcast.moveUp")}
+                  className="rounded-md p-1 text-[var(--text-secondary)] hover:bg-[var(--surface-control-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <ArrowUp className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  onClick={() => void reorderSource(selectedSourceId, "down")}
+                  title={t("broadcast.moveDown")}
+                  className="rounded-md p-1 text-[var(--text-secondary)] hover:bg-[var(--surface-control-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <ArrowDown className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  onClick={() => setEditSourceId(selectedSourceId)}
+                  title={t("broadcast.editSource")}
+                  className="rounded-md p-1 text-sky-300 hover:bg-[var(--surface-control-hover)] cursor-pointer"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  onClick={() => setFilterSourceId(selectedSourceId)}
+                  title={t("broadcast.filters")}
+                  className="rounded-md p-1 text-[var(--accent-titanium)] hover:bg-[var(--surface-control-hover)] cursor-pointer"
+                >
+                  <Sliders className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <button
+                onClick={() => void deleteSource(selectedSourceId)}
+                title={t("library.delete")}
+                className="rounded-md p-1 text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
         </section>
 
         {/* Dock 3: Pro Multi-Channel Audio Mixer (4 cols — Dual Peak + RMS VU + Liquid Faders) */}
@@ -850,7 +905,7 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
                       <button
                         onClick={() => void deleteAudioChannel(ch.id)}
                         title={t("broadcast.deleteAudio")}
-                        className="rounded-lg p-1 text-rose-300/75 hover:bg-rose-500/20 hover:text-rose-200 cursor-pointer"
+                        className="rounded-lg p-1 text-rose-400 hover:bg-rose-500/20 hover:text-rose-200 cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -970,15 +1025,25 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
               )}
               <GlassButton
                 size="sm"
-                variant={status.streaming ? "primary" : "default"}
+                variant={status.streaming || status.streamReconnecting ? "primary" : "default"}
                 disabled={busyOp}
                 onClick={handleToggleStream}
-                title={status.streaming ? t("broadcast.stopStream") : t("broadcast.startStream")}
+                title={
+                  status.streamReconnecting
+                    ? t("broadcast.reconnecting", { attempt: status.streamReconnectAttempt ?? 1 })
+                    : status.streaming
+                      ? t("broadcast.stopStream")
+                      : t("broadcast.startStream")
+                }
                 className="rounded-full px-2.5 py-1 text-xs"
               >
-                <Radio className="h-3.5 w-3.5" />
+                <Radio className={`h-3.5 w-3.5 ${status.streamReconnecting ? "animate-pulse" : ""}`} />
                 <span className="hidden xl:inline truncate">
-                  {status.streaming ? "LIVE" : "Stream"}
+                  {status.streamReconnecting
+                    ? `${status.streamReconnectAttempt ?? 1}/5`
+                    : status.streaming
+                      ? "LIVE"
+                      : "Stream"}
                 </span>
               </GlassButton>
             </div>
@@ -1013,72 +1078,67 @@ export function BroadcastStudioView({ isPopout = false }: { isPopout?: boolean }
 
       {/* Add / Edit Scene & Hotkey Modal */}
       {sceneModal && (
-        <div
-          onClick={() => setSceneModal(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-md p-6"
+        <ModalShell
+          onClose={() => setSceneModal(null)}
+          panelClassName="obsidian-elevated w-full max-w-sm rounded-2xl p-5 space-y-4"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="obsidian-elevated w-full max-w-sm rounded-2xl p-5 space-y-4"
-          >
-            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
-              <h3 className="text-sm font-semibold text-white">
-                {sceneModal.mode === "add"
-                  ? t("broadcast.addScene")
-                  : t("broadcast.editScene")}
-              </h3>
-              <button
-                onClick={() => setSceneModal(null)}
-                className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <label className="block space-y-1.5 text-xs">
-              <span className="text-[var(--text-secondary)]">
-                {t("broadcast.sceneName")}
-              </span>
-              <input
-                type="text"
-                autoFocus
-                value={sceneModal.name}
-                onChange={(e) =>
-                  setSceneModal({ ...sceneModal, name: e.target.value })
-                }
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void handleSaveSceneModal();
-                }}
-                className="liquid-input w-full rounded-xl px-3 py-2 text-xs"
-              />
-            </label>
-            <label className="block space-y-1.5 text-xs">
-              <span className="text-[var(--text-secondary)]">
-                {t("broadcast.sceneHotkey")}
-              </span>
-              <input
-                type="text"
-                value={sceneModal.hotkey}
-                onChange={(e) =>
-                  setSceneModal({ ...sceneModal, hotkey: e.target.value })
-                }
-                placeholder="Ctrl+Alt+1"
-                className="liquid-input font-mono-tabular w-full rounded-xl px-3 py-2 text-xs text-[var(--accent-primary-soft)]"
-              />
-            </label>
-            <div className="flex justify-end gap-2 pt-1">
-              <GlassButton size="sm" variant="ghost" onClick={() => setSceneModal(null)}>
-                {t("overlay.cancel")}
-              </GlassButton>
-              <GlassButton
-                size="sm"
-                variant="primary"
-                onClick={() => void handleSaveSceneModal()}
-              >
-                {t("broadcast.saveChanges")}
-              </GlassButton>
-            </div>
+          <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+            <h3 className="text-sm font-semibold text-white">
+              {sceneModal.mode === "add"
+                ? t("broadcast.addScene")
+                : t("broadcast.editScene")}
+            </h3>
+            <button
+              onClick={() => setSceneModal(null)}
+              className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
-        </div>
+          <label className="block space-y-1.5 text-xs">
+            <span className="text-[var(--text-secondary)]">
+              {t("broadcast.sceneName")}
+            </span>
+            <input
+              type="text"
+              autoFocus
+              value={sceneModal.name}
+              onChange={(e) =>
+                setSceneModal({ ...sceneModal, name: e.target.value })
+              }
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void handleSaveSceneModal();
+              }}
+              className="liquid-input w-full rounded-xl px-3 py-2 text-xs"
+            />
+          </label>
+          <label className="block space-y-1.5 text-xs">
+            <span className="text-[var(--text-secondary)]">
+              {t("broadcast.sceneHotkey")}
+            </span>
+            <input
+              type="text"
+              value={sceneModal.hotkey}
+              onChange={(e) =>
+                setSceneModal({ ...sceneModal, hotkey: e.target.value })
+              }
+              placeholder="Ctrl+Alt+1"
+              className="liquid-input font-mono-tabular w-full rounded-xl px-3 py-2 text-xs text-[var(--accent-primary-soft)]"
+            />
+          </label>
+          <div className="flex justify-end gap-2 pt-1">
+            <GlassButton size="sm" variant="ghost" onClick={() => setSceneModal(null)}>
+              {t("overlay.cancel")}
+            </GlassButton>
+            <GlassButton
+              size="sm"
+              variant="primary"
+              onClick={() => void handleSaveSceneModal()}
+            >
+              {t("broadcast.saveChanges")}
+            </GlassButton>
+          </div>
+        </ModalShell>
       )}
 
       {/* Modals */}

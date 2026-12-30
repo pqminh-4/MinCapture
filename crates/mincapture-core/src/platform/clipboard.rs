@@ -58,3 +58,17 @@ pub fn copy_image_file_to_clipboard(path: &str) -> Result<(), String> {
     let (w, h) = rgba.dimensions();
     copy_rgba_to_clipboard(w as usize, h as usize, rgba.as_raw())
 }
+
+pub fn read_rgba_from_clipboard() -> Result<image::RgbaImage, String> {
+    let mut cb = Clipboard::new().map_err(|e| format!("Clipboard open error: {e}"))?;
+    let img = cb
+        .get_image()
+        .map_err(|e| format!("No image found on clipboard: {e}"))?;
+    let w = img.width as u32;
+    let h = img.height as u32;
+    if w == 0 || h == 0 {
+        return Err("Clipboard image has zero dimensions".to_string());
+    }
+    image::RgbaImage::from_raw(w, h, img.bytes.into_owned())
+        .ok_or_else(|| "Invalid RGBA buffer from clipboard".to_string())
+}

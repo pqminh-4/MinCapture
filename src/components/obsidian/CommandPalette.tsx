@@ -153,6 +153,27 @@ export function CommandPalette({
         run: () => startCapture("color"),
       },
       {
+        id: "act-repeat-region",
+        section: "action",
+        title: t("hub.actions.repeatRegion"),
+        subtitle: t("hub.actions.repeatRegionDesc"),
+        icon: Crop,
+        accent: "text-[var(--accent-primary-soft)]",
+        run: () => {
+          onClose();
+          void api
+            .repeatLastRegionCapture()
+            .then(async (rec) => {
+              await useAppStore.getState().refreshLibrary();
+              const openStudio =
+                useAppStore.getState().settings?.openStudioAfterCapture ?? true;
+              useAppStore.getState().setActiveCapture(rec, openStudio);
+              useAppStore.getState().pushToast(t("toast.savedCapture"), "success");
+            })
+            .catch((err) => useAppStore.getState().pushToast(String(err), "warning"));
+        },
+      },
+      {
         id: "act-record",
         section: "action",
         title: t("hub.actions.record"),
@@ -166,7 +187,7 @@ export function CommandPalette({
 
     const navs: PaletteItem[] = [
       { id: "nav-hub", section: "nav", title: t("nav.hub"), icon: LayoutGrid, run: () => navTo("hub") },
-      { id: "nav-broadcast", section: "nav", title: t("nav.broadcast"), subtitle: "DX12 60 FPS OBS Engine", icon: Radio, accent: "text-rose-300", run: () => navTo("broadcast") },
+      { id: "nav-broadcast", section: "nav", title: t("nav.broadcast"), subtitle: t("hub.broadcastTitle"), icon: Radio, accent: "text-rose-300", run: () => navTo("broadcast") },
       { id: "nav-studio", section: "nav", title: t("nav.studio"), icon: PenTool, run: () => navTo("studio") },
       { id: "nav-library", section: "nav", title: t("nav.library"), icon: FolderKanban, run: () => navTo("library") },
       { id: "nav-settings", section: "nav", title: t("nav.settings"), icon: Settings, run: () => navTo("settings") },

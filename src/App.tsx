@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { safeListen } from "./lib/tauri-runtime";
 import {
   Home,
@@ -11,6 +11,7 @@ import {
   Radio,
   Loader2,
   X,
+  AlertTriangle,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import i18n from "./i18n";
@@ -19,9 +20,8 @@ import { ToastHost } from "./components/obsidian/GlassPrimitives";
 import { MonitorPickerModal } from "./components/obsidian/MonitorPickerModal";
 import { CommandPalette } from "./components/obsidian/CommandPalette";
 import { UpdateModal } from "./components/obsidian/UpdateModal";
+import { ModalShell } from "./components/obsidian/ModalShell";
 import { HubView } from "./features/hub/HubView";
-import { LibraryView } from "./features/library/LibraryView";
-import { SettingsView } from "./features/settings/SettingsView";
 import { useAppStore, type NavTab } from "./stores/useAppStore";
 import { useBroadcastStore } from "./stores/useBroadcastStore";
 import { api } from "./lib/tauri-api";
@@ -36,8 +36,20 @@ import type {
   UpdateProgressEvent,
 } from "./lib/types";
 
-import { StudioView } from "./features/studio/StudioView";
-import { BroadcastStudioView } from "./features/broadcast/BroadcastStudioView";
+const LibraryView = lazy(() =>
+  import("./features/library/LibraryView").then((m) => ({ default: m.LibraryView }))
+);
+const SettingsView = lazy(() =>
+  import("./features/settings/SettingsView").then((m) => ({ default: m.SettingsView }))
+);
+const StudioView = lazy(() =>
+  import("./features/studio/StudioView").then((m) => ({ default: m.StudioView }))
+);
+const BroadcastStudioView = lazy(() =>
+  import("./features/broadcast/BroadcastStudioView").then((m) => ({
+    default: m.BroadcastStudioView,
+  }))
+);
 
 export function MainApp() {
   const { t } = useTranslation();
@@ -57,6 +69,8 @@ export function MainApp() {
   const [monitorPickerOpen, setMonitorPickerOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [countdown, setCountdown] = useState<CaptureCountdownEvent | null>(null);
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const [exitingWithSave, setExitingWithSave] = useState(false);
 
   const refreshMonitors = useCallback(async (): Promise<MonitorInfo[]> => {
     try {
@@ -140,6 +154,17 @@ export function MainApp() {
     let cancelled = false;
     void bootstrap();
     void refreshMonitors();
+    void api
+      .getStartupHotkeyWarnings()
+      .then((failed) => {
+        if (!cancelled && failed.length > 0) {
+          pushToast(
+            i18n.t("toast.hotkeyConflict", { keys: failed.join(", ") }),
+            "warning"
+          );
+        }
+      })
+      .catch(() => {});
 
     const onWindowFocus = () => {
       void refreshMonitors();
@@ -299,6 +324,10 @@ export function MainApp() {
       register<void>("mincapture://trigger-update-check", () => {
         void useAppStore.getState().checkForUpdates(true);
       }),
+
+      register<void>("mincapture://confirm-exit-while-recording", () => {
+        setExitConfirmOpen(true);
+      }),
     ];
 
     return () => {
@@ -310,7 +339,7 @@ export function MainApp() {
   }, [bootstrap, pushToast, refreshLibrary, refreshMonitors, setActiveCapture, setQuickRecorder]);
 
   const primaryNav: { id: NavTab; label: string; icon: typeof Home; tint: string }[] = [
-    { id: "hub", label: t("nav.hub"), icon: Home, tint: "text-[#ea788b]" },
+    { id: "hub", label: t("nav.hub"), icon: Home, tint: "text-[var(--accent-primary-soft)]" },
     { id: "broadcast", label: t("nav.broadcast"), icon: Video, tint: "text-amber-400" },
     { id: "studio", label: t("nav.studio"), icon: PenTool, tint: "text-sky-400" },
     { id: "library", label: t("nav.library"), icon: FolderKanban, tint: "text-emerald-400" },
@@ -399,13 +428,21 @@ export function MainApp() {
         {/* Main Workspace Canvas */}
         <main className="relative min-w-0 flex-1 overflow-hidden">
           <div key={activeTab} className="liquid-view-enter h-full w-full">
-            {activeTab === "hub" && (
-              <HubView monitors={monitors} onTriggerCapture={handleTriggerCapture} />
-            )}
-            {activeTab === "broadcast" && <BroadcastStudioView />}
-            {activeTab === "studio" && <StudioView />}
-            {activeTab === "library" && <LibraryView />}
-            {activeTab === "settings" && <SettingsView />}
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center gap-2 text-xs text-[var(--text-secondary)]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[var(--accent-primary-soft)]" />
+                </div>
+              }
+            >
+              {activeTab === "hub" && (
+                <HubView monitors={monitors} onTriggerCapture={handleTriggerCapture} />
+              )}
+              {activeTab === "broadcast" && <BroadcastStudioView />}
+              {activeTab === "studio" && <StudioView />}
+              {activeTab === "library" && <LibraryView />}
+              {activeTab === "settings" && <SettingsView />}
+            </Suspense>
           </div>
 
           {isBusy && (
@@ -454,6 +491,69 @@ export function MainApp() {
       />
 
       <UpdateModal />
+
+      {exitConfirmOpen && (
+        <ModalShell
+          zIndexClass="z-[70]"
+          closeOnEscape={!exitingWithSave}
+          closeOnBackdrop={!exitingWithSave}
+          onClose={() => setExitConfirmOpen(false)}
+          panelClassName="obsidian-elevated w-full max-w-md rounded-2xl p-5 space-y-4"
+        >
+          <div className="flex items-start gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+              <AlertTriangle className="h-5 w-5" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                {t("exitConfirm.title")}
+              </h3>
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                {t("exitConfirm.desc")}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              disabled={exitingWithSave}
+              onClick={() => setExitConfirmOpen(false)}
+              className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-control)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-control-hover)] cursor-pointer disabled:opacity-50"
+            >
+              {t("exitConfirm.keepRecording")}
+            </button>
+            <button
+              type="button"
+              disabled={exitingWithSave}
+              onClick={async () => {
+                setExitingWithSave(true);
+                try {
+                  const recState = await api.getRecordingState().catch(() => null);
+                  if (
+                    recState &&
+                    (recState.status === "recording" || recState.status === "paused")
+                  ) {
+                    await api.stopRecording().catch(console.error);
+                  }
+                  const bcStatus = await api.broadcastGetStatus().catch(() => null);
+                  if (bcStatus?.recording) {
+                    await api.broadcastStopRecord().catch(console.error);
+                  }
+                  if (bcStatus?.streaming) {
+                    await api.broadcastStopStream().catch(console.error);
+                  }
+                } finally {
+                  await api.forceExitApp();
+                }
+              }}
+              className="btn-accent-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-60"
+            >
+              {exitingWithSave && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              {exitingWithSave ? t("exitConfirm.saving") : t("exitConfirm.saveAndExit")}
+            </button>
+          </div>
+        </ModalShell>
+      )}
 
       <ToastHost />
     </div>

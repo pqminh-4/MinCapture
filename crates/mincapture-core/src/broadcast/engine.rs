@@ -73,6 +73,7 @@ struct ActiveStreamJob {
     started_at: Instant,
     encoder: String,
     target_fps: u32,
+    redaction_secret: String,
 }
 
 struct PreviewEncodeJob {
@@ -160,13 +161,20 @@ pub struct BroadcastEngine {
     dropped_frames: Arc<AtomicU64>,
     total_frames: Arc<AtomicU64>,
     raw_preview_mode: Arc<AtomicBool>,
-    preview_visible: Arc<AtomicBool>,
+    main_preview_visible: Arc<AtomicBool>,
+    popout_preview_visible: Arc<AtomicBool>,
+    stream_reconnect_cancel: Arc<AtomicBool>,
+    stream_reconnecting: Arc<AtomicBool>,
+    stream_reconnect_attempt: Arc<std::sync::atomic::AtomicU32>,
 }
 
 impl BroadcastEngine {
-    pub fn init(data_dir: &Path) -> Self {
-        // Sweep any orphaned temp dirs from previous abnormal terminations
-        let _ = std::fs::remove_dir_all(data_dir.join("tmp_replay"));
+    pub fn init(data_dir: &Path, is_primary_instance: bool) -> Self {
+        // Only sweep orphaned `tmp_replay` dirs from the primary instance so a secondary launch
+        // can never destroy an active Replay Buffer belonging to the running instance.
+        if is_primary_instance {
+            let _ = std::fs::remove_dir_all(data_dir.join("tmp_replay"));
+        }
 
         let project_path = data_dir.join("broadcast_project.json");
         let project = BroadcastProject::load_or_default(&project_path);
@@ -187,7 +195,11 @@ impl BroadcastEngine {
             dropped_frames: Arc::new(AtomicU64::new(0)),
             total_frames: Arc::new(AtomicU64::new(0)),
             raw_preview_mode: Arc::new(AtomicBool::new(false)),
-            preview_visible: Arc::new(AtomicBool::new(true)),
+            main_preview_visible: Arc::new(AtomicBool::new(true)),
+            popout_preview_visible: Arc::new(AtomicBool::new(false)),
+            stream_reconnect_cancel: Arc::new(AtomicBool::new(false)),
+            stream_reconnecting: Arc::new(AtomicBool::new(false)),
+            stream_reconnect_attempt: Arc::new(std::sync::atomic::AtomicU32::new(0)),
         }
     }
 
@@ -196,14 +208,24 @@ impl BroadcastEngine {
         self.raw_preview_mode.store(enabled, Ordering::SeqCst);
     }
 
-    /// Pauses or resumes UI preview packet generation when the Broadcast window is hidden/minimized.
-    /// Active recordings, Replay Buffer, RTMP streams, and Virtual Camera continue at full 60 FPS.
+    /// Tracks preview visibility independently for `main` vs `broadcast` popout so minimizing `main`
+    /// never freezes a Monitor-2 popout, while hiding BOTH windows pauses preview rendering cleanly.
+    pub fn set_window_preview_visible(&self, label: &str, visible: bool) {
+        if label == "broadcast" {
+            self.popout_preview_visible.store(visible, Ordering::Relaxed);
+        } else {
+            self.main_preview_visible.store(visible, Ordering::Relaxed);
+        }
+    }
+
+    /// Pauses or resumes `main` window preview visibility (compat helper).
     pub fn set_preview_visible(&self, visible: bool) {
-        self.preview_visible.store(visible, Ordering::Relaxed);
+        self.main_preview_visible.store(visible, Ordering::Relaxed);
     }
 
     pub fn is_preview_visible(&self) -> bool {
-        self.preview_visible.load(Ordering::Relaxed)
+        self.main_preview_visible.load(Ordering::Relaxed)
+            || self.popout_preview_visible.load(Ordering::Relaxed)
     }
 
     /// Fetches the latest downscaled Zero-JPEG binary RGBA preview packet if newer than `since_seq`.
@@ -248,6 +270,29 @@ impl BroadcastEngine {
             .map_err(|e| e.to_string())
     }
 
+    /// Returns a UI-safe clone with `output.rtmp.stream_key` redacted.
+    pub fn get_project_sanitized(&self) -> Result<BroadcastProject, String> {
+        self.project
+            .read()
+            .map(|g| g.sanitized_for_ui())
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn get_rtmp_stream_key(&self) -> Result<String, String> {
+        self.project
+            .read()
+            .map(|g| g.output.rtmp.stream_key.clone())
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn set_rtmp_stream_key(&self, key: String) -> Result<BroadcastProject, String> {
+        let mut g = self.project.write().map_err(|e| e.to_string())?;
+        g.output.rtmp.stream_key = key;
+        g.output.rtmp.has_stream_key = !g.output.rtmp.stream_key.trim().is_empty();
+        g.save(&self.project_path)?;
+        Ok(g.sanitized_for_ui())
+    }
+
     pub fn update_project(&self, mut next: BroadcastProject) -> Result<BroadcastProject, String> {
         // Lock canvas resolution & FPS while an FFmpeg rawvideo sink is actively reading frames
         let locked_ffmpeg = self
@@ -255,7 +300,7 @@ impl BroadcastEngine {
             .lock()
             .map(|g| g.has_ffmpeg_output())
             .unwrap_or(false);
-        {
+        let sanitized = {
             let mut g = self.project.write().map_err(|e| e.to_string())?;
             if locked_ffmpeg {
                 next.canvas_width = g.canvas_width;
@@ -265,18 +310,25 @@ impl BroadcastEngine {
                 next.output.audio_bitrate_kbps = g.output.audio_bitrate_kbps;
                 next.output.profile = g.output.profile.clone();
             }
+            // Preserve stored DPAPI-decrypted stream key when UI submits a sanitized project
+            if next.output.rtmp.stream_key.is_empty() && next.output.rtmp.has_stream_key {
+                next.output.rtmp.stream_key = g.output.rtmp.stream_key.clone();
+            }
+            next.output.rtmp.has_stream_key = !next.output.rtmp.stream_key.trim().is_empty();
+
             if !next.studio_mode {
                 if let Ok(mut tb) = self.tbar_progress.lock() {
                     *tb = None;
                 }
             }
+            next.save(&self.project_path)?;
             *g = next.clone();
-            let _ = g.save(&self.project_path);
-        }
+            g.sanitized_for_ui()
+        };
         if let Ok(audio) = self.audio_engine.lock() {
             audio.update_channels(next.audio_channels.clone());
         }
-        Ok(next)
+        Ok(sanitized)
     }
 
     /// Triggers a scene transition. When `instant` is `true` (e.g. T-Bar dragged >= 92%),
@@ -326,8 +378,10 @@ impl BroadcastEngine {
                 // Swap Preview to the outgoing Program scene (OBS Studio standard)
                 proj_w.preview_scene_id = from_id;
             }
-            let _ = proj_w.save(&self.project_path);
-            return Some(proj_w.clone());
+            if let Err(err) = proj_w.save(&self.project_path) {
+                tracing::warn!("Failed persisting scene transition state: {err}");
+            }
+            return Some(proj_w.sanitized_for_ui());
         }
         None
     }
@@ -357,6 +411,9 @@ impl BroadcastEngine {
         st.dropped_frames = self.dropped_frames.load(Ordering::Relaxed);
         st.total_frames = self.total_frames.load(Ordering::Relaxed);
         st.disk_free_gb = query_disk_free_gb(save_dir);
+
+        st.stream_reconnecting = self.stream_reconnecting.load(Ordering::Relaxed);
+        st.stream_reconnect_attempt = self.stream_reconnect_attempt.load(Ordering::Relaxed);
 
         if let Ok(out) = self.outputs.lock() {
             if let Some(ref r) = out.record {
@@ -451,7 +508,11 @@ impl BroadcastEngine {
         let dropped_arc = self.dropped_frames.clone();
         let total_arc = self.total_frames.clone();
         let raw_preview_arc = self.raw_preview_mode.clone();
-        let preview_visible_arc = self.preview_visible.clone();
+        let main_vis_arc = self.main_preview_visible.clone();
+        let popout_vis_arc = self.popout_preview_visible.clone();
+        let recon_cancel_arc = self.stream_reconnect_cancel.clone();
+        let recon_active_arc = self.stream_reconnecting.clone();
+        let recon_attempt_arc = self.stream_reconnect_attempt.clone();
         let save_dir_thread = save_dir;
 
         let join_handle = std::thread::spawn(move || {
@@ -637,7 +698,8 @@ impl BroadcastEngine {
                 };
 
                 let raw_mode = raw_preview_arc.load(Ordering::Relaxed);
-                let ui_visible = preview_visible_arc.load(Ordering::Relaxed);
+                let ui_visible = main_vis_arc.load(Ordering::Relaxed)
+                    || popout_vis_arc.load(Ordering::Relaxed);
                 let preview_interval = if raw_mode {
                     Duration::from_millis(16)
                 } else {
@@ -813,6 +875,7 @@ impl BroadcastEngine {
                     let mut dead_errors: Vec<String> = Vec::new();
                     let mut dead_sinks: Vec<FfmpegPipeSink> = Vec::new();
                     let mut dead_replay_dirs: Vec<PathBuf> = Vec::new();
+                    let mut should_reconnect_stream = false;
                     if let Ok(mut out) = outputs_arc.lock() {
                         if let Some(ref mut r) = out.record {
                             if !r.paused {
@@ -839,13 +902,20 @@ impl BroadcastEngine {
                         }
                         if let Some(ref mut st_job) = out.stream {
                             if let Some(code) = st_job.sink.has_exited() {
-                                let detail = st_job.sink.recent_errors();
+                                let raw_detail = st_job.sink.recent_errors();
+                                let detail = crate::platform::crypto::redact_secret(
+                                    &raw_detail,
+                                    &st_job.redaction_secret,
+                                );
                                 let sid = st_job.sink.sink_id.clone();
                                 if let Ok(ae) = audio_arc.lock() {
                                     ae.unregister_sink(&sid);
                                 }
                                 if let Some(dead) = out.stream.take() {
                                     dead_sinks.push(dead.sink);
+                                }
+                                if !recon_cancel_arc.load(Ordering::Acquire) {
+                                    should_reconnect_stream = true;
                                 }
                                 dead_errors.push(format!(
                                     "RTMP livestream disconnected (code {code}): {detail}"
@@ -880,7 +950,118 @@ impl BroadcastEngine {
                         emit_event(&sink, "mincapture://broadcast-error", &msg);
                     }
 
+                    // Automatic RTMP reconnect with exponential backoff (2s -> 4s -> 8s -> 12s -> 16s)
+                    if should_reconnect_stream
+                        && recon_active_arc
+                            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                            .is_ok()
+                    {
+                        let proj_r = project_arc.clone();
+                        let out_r = outputs_arc.clone();
+                        let audio_r = audio_arc.clone();
+                        let sink_r = sink.clone();
+                        let cancel_r = recon_cancel_arc.clone();
+                        let active_r = recon_active_arc.clone();
+                        let attempt_r = recon_attempt_arc.clone();
+                        std::thread::spawn(move || {
+                            let delays = [2u64, 4, 8, 12, 16];
+                            for (idx, delay_s) in delays.iter().enumerate() {
+                                attempt_r.store((idx + 1) as u32, Ordering::Relaxed);
+                                for _ in 0..(*delay_s * 10) {
+                                    if cancel_r.load(Ordering::Acquire) {
+                                        active_r.store(false, Ordering::SeqCst);
+                                        attempt_r.store(0, Ordering::Relaxed);
+                                        return;
+                                    }
+                                    std::thread::sleep(Duration::from_millis(100));
+                                }
+                                let Ok(p) = proj_r.read().map(|g| g.clone()) else {
+                                    break;
+                                };
+                                let server = p.output.rtmp.server_url.trim().trim_end_matches('/');
+                                let key = p.output.rtmp.stream_key.trim();
+                                if server.is_empty() || key.is_empty() {
+                                    break;
+                                }
+                                let target_url = format!("{server}/{key}");
+                                let encoder = pick_rtmp_encoder(&p.output);
+                                let w = (p.canvas_width.max(320) & !1).max(320);
+                                let h = (p.canvas_height.max(240) & !1).max(240);
+                                let sfps = p.fps.clamp(15, 60);
+                                match FfmpegPipeSink::spawn(
+                                    format!("stream_{}", Uuid::new_v4()),
+                                    w,
+                                    h,
+                                    sfps,
+                                    &encoder,
+                                    &p.output,
+                                    &[0],
+                                    true,
+                                    vec![
+                                        "-rw_timeout".into(),
+                                        "15000000".into(),
+                                        "-flvflags".into(),
+                                        "no_duration_filesize".into(),
+                                        "-f".into(),
+                                        "flv".into(),
+                                        target_url,
+                                    ],
+                                ) {
+                                    Ok(new_sink) => {
+                                        if cancel_r.load(Ordering::Acquire) {
+                                            new_sink.stop();
+                                            break;
+                                        }
+                                        if let Some(ref atx) = new_sink.audio_tx {
+                                            if let Ok(ae) = audio_r.lock() {
+                                                ae.register_sink(
+                                                    new_sink.sink_id.clone(),
+                                                    atx.clone(),
+                                                );
+                                            }
+                                        }
+                                        if let Ok(mut out_g) = out_r.lock() {
+                                            if out_g.stream.is_none() {
+                                                out_g.stream = Some(ActiveStreamJob {
+                                                    sink: new_sink,
+                                                    started_at: Instant::now(),
+                                                    encoder,
+                                                    target_fps: sfps,
+                                                    redaction_secret: key.to_string(),
+                                                });
+                                            } else {
+                                                new_sink.stop();
+                                            }
+                                        }
+                                        active_r.store(false, Ordering::SeqCst);
+                                        attempt_r.store(0, Ordering::Relaxed);
+                                        return;
+                                    }
+                                    Err(err) => {
+                                        let safe_err =
+                                            crate::platform::crypto::redact_secret(&err, key);
+                                        tracing::warn!(
+                                            "RTMP reconnect attempt {}/5 failed: {safe_err}",
+                                            idx + 1
+                                        );
+                                    }
+                                }
+                            }
+                            active_r.store(false, Ordering::SeqCst);
+                            attempt_r.store(0, Ordering::Relaxed);
+                            if !cancel_r.load(Ordering::Acquire) {
+                                emit_event(
+                                    &sink_r,
+                                    "mincapture://broadcast-error",
+                                    &"RTMP auto-reconnect failed after 5 attempts.".to_string(),
+                                );
+                            }
+                        });
+                    }
+
                     if let Ok(mut st) = status_arc.write() {
+                        st.stream_reconnecting = recon_active_arc.load(Ordering::Relaxed);
+                        st.stream_reconnect_attempt = recon_attempt_arc.load(Ordering::Relaxed);
                         st.preview_active = true;
                         st.fps_actual = actual_fps;
                         st.fps_target = target_fps;
@@ -1000,6 +1181,9 @@ impl BroadcastEngine {
 
     /// Gracefully shuts down all active Broadcast outputs, FFmpeg processes, VCam, compositor & audio on app exit.
     pub fn shutdown_all(&self) {
+        self.stream_reconnect_cancel.store(true, Ordering::SeqCst);
+        self.stream_reconnecting.store(false, Ordering::SeqCst);
+        self.stream_reconnect_attempt.store(0, Ordering::Relaxed);
         let taken = self.outputs.lock().ok().map(|mut g| {
             (
                 g.record.take(),
@@ -1016,7 +1200,18 @@ impl BroadcastEngine {
                     }
                     sink.stop();
                 }
-                let _ = std::fs::remove_dir_all(&r.temp_dir);
+                let has_valid_segments = r
+                    .segments
+                    .iter()
+                    .any(|p| std::fs::metadata(p).map(|m| m.len() > 256).unwrap_or(false));
+                if has_valid_segments {
+                    tracing::warn!(
+                        "Preserving unfinished broadcast recording .mkv segments on shutdown at: {}",
+                        r.temp_dir.display()
+                    );
+                } else {
+                    let _ = std::fs::remove_dir_all(&r.temp_dir);
+                }
             }
             if let Some(rp) = rep {
                 if let Ok(ae) = self.audio_engine.lock() {
@@ -1460,6 +1655,9 @@ impl BroadcastEngine {
             return Err("RTMP Server URL must start with rtmp:// or rtmps://".to_string());
         }
         let target_url = format!("{server}/{key}");
+        self.stream_reconnect_cancel.store(false, Ordering::SeqCst);
+        self.stream_reconnecting.store(false, Ordering::SeqCst);
+        self.stream_reconnect_attempt.store(0, Ordering::Relaxed);
 
         self.ensure_compositor_running(sink, save_dir.clone(), false);
         // Always select an H.264 encoder for FLV/RTMP compatibility even if recording uses HEVC/AV1
@@ -1490,7 +1688,7 @@ impl BroadcastEngine {
             Ok(s) => s,
             Err(err) => {
                 self.maybe_stop_compositor_if_idle();
-                return Err(err);
+                return Err(crate::platform::crypto::redact_secret(&err, key));
             }
         };
 
@@ -1510,6 +1708,7 @@ impl BroadcastEngine {
                     started_at: Instant::now(),
                     encoder,
                     target_fps: stream_fps,
+                    redaction_secret: key.to_string(),
                 });
                 None
             }
@@ -1525,6 +1724,9 @@ impl BroadcastEngine {
     }
 
     pub fn stop_stream(&self, save_dir: &Path) -> BroadcastRuntimeStatus {
+        self.stream_reconnect_cancel.store(true, Ordering::SeqCst);
+        self.stream_reconnecting.store(false, Ordering::SeqCst);
+        self.stream_reconnect_attempt.store(0, Ordering::Relaxed);
         let old = self.outputs.lock().ok().and_then(|mut g| g.stream.take());
         if let Some(st) = old {
             if let Ok(audio) = self.audio_engine.lock() {
@@ -1581,7 +1783,30 @@ mod tests {
     fn preview_visibility_and_packet_seq_deduplication_work() {
         let dir = std::env::temp_dir().join(format!("mincapture_bc_test_{}", Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        let engine = BroadcastEngine::init(&dir);
+        let replay_dir = dir.join("tmp_replay").join("active_session");
+        std::fs::create_dir_all(&replay_dir).unwrap();
+
+        // Secondary instance MUST NOT delete tmp_replay!
+        let _secondary = BroadcastEngine::init(&dir, false);
+        assert!(replay_dir.exists());
+
+        // Primary instance sweeps orphaned tmp_replay
+        let engine = BroadcastEngine::init(&dir, true);
+        assert!(!dir.join("tmp_replay").exists());
+
+        // Stream key roundtrip preserves key across sanitized UI updates
+        let saved = engine.set_rtmp_stream_key("sk_live_abc987".to_string()).unwrap();
+        assert!(saved.output.rtmp.stream_key.is_empty());
+        assert!(saved.output.rtmp.has_stream_key);
+        assert_eq!(engine.get_rtmp_stream_key().unwrap(), "sk_live_abc987");
+
+        // Updating another project field with sanitized payload keeps stream_key intact
+        let mut ui_proj = engine.get_project_sanitized().unwrap();
+        ui_proj.studio_mode = true;
+        let updated = engine.update_project(ui_proj).unwrap();
+        assert!(updated.output.rtmp.stream_key.is_empty());
+        assert!(updated.output.rtmp.has_stream_key);
+        assert_eq!(engine.get_rtmp_stream_key().unwrap(), "sk_live_abc987");
 
         assert!(engine.is_preview_visible());
         engine.set_preview_visible(false);

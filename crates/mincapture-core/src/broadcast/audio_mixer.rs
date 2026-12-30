@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread::JoinHandle;
@@ -29,7 +29,37 @@ struct AudioWorkerHandle {
     thread: Option<JoinHandle<()>>,
 }
 
-pub type MediaRingMap = Arc<Mutex<HashMap<String, Arc<Mutex<VecDeque<f32>>>>>>;
+pub struct MediaAudioEntry {
+    pub ring: Arc<Mutex<VecDeque<f32>>>,
+    pub volume_bits: AtomicU32,
+    pub muted: AtomicBool,
+}
+
+impl MediaAudioEntry {
+    pub fn new(ring: Arc<Mutex<VecDeque<f32>>>, volume: f32, muted: bool) -> Self {
+        Self {
+            ring,
+            volume_bits: AtomicU32::new(volume.clamp(0.0, 2.0).to_bits()),
+            muted: AtomicBool::new(muted),
+        }
+    }
+
+    pub fn set_gain(&self, volume: f32, muted: bool) {
+        self.volume_bits
+            .store(volume.clamp(0.0, 2.0).to_bits(), Ordering::Relaxed);
+        self.muted.store(muted, Ordering::Relaxed);
+    }
+
+    pub fn gain(&self) -> f32 {
+        if self.muted.load(Ordering::Relaxed) {
+            0.0
+        } else {
+            f32::from_bits(self.volume_bits.load(Ordering::Relaxed)).clamp(0.0, 2.0)
+        }
+    }
+}
+
+pub type MediaRingMap = Arc<Mutex<HashMap<String, Arc<MediaAudioEntry>>>>;
 
 pub struct BroadcastAudioEngine {
     configs: Arc<RwLock<Vec<AudioChannelConfig>>>,
@@ -68,9 +98,23 @@ impl BroadcastAudioEngine {
         }
     }
 
-    pub fn register_media_ring(&self, source_id: String, ring: Arc<Mutex<VecDeque<f32>>>) {
+    pub fn register_media_ring(
+        &self,
+        source_id: String,
+        ring: Arc<Mutex<VecDeque<f32>>>,
+        volume: f32,
+        muted: bool,
+    ) {
         if let Ok(mut g) = self.media_rings.lock() {
-            g.insert(source_id, ring);
+            g.insert(source_id, Arc::new(MediaAudioEntry::new(ring, volume, muted)));
+        }
+    }
+
+    pub fn set_media_ring_gain(&self, source_id: &str, volume: f32, muted: bool) {
+        if let Ok(g) = self.media_rings.lock() {
+            if let Some(entry) = g.get(source_id) {
+                entry.set_gain(volume, muted);
+            }
         }
     }
 
@@ -184,24 +228,25 @@ impl BroadcastAudioEngine {
                     processed_bufs.push((ch.clone(), chunk));
                 }
 
-                // 2b. Pull 20ms stereo audio from any active Media Sources (MP4/WebM)
+                // 2b. Pull 20ms stereo audio from any active Media Sources (MP4/WebM) with per-source volume/mute
                 let mut media_bufs: Vec<Vec<f32>> = Vec::new();
                 if let Ok(mg) = media_rings.lock() {
-                    for ring in mg.values() {
+                    for entry in mg.values() {
+                        let gain = entry.gain();
                         let mut mchunk = vec![0.0_f32; tick_samples];
                         let mut has_data = false;
-                        if let Ok(mut g) = ring.lock() {
+                        if let Ok(mut g) = entry.ring.lock() {
                             let take = g.len().min(tick_samples);
                             if take > 0 {
                                 has_data = true;
                                 for slot in mchunk.iter_mut().take(take) {
                                     if let Some(v) = g.pop_front() {
-                                        *slot = v;
+                                        *slot = v * gain;
                                     }
                                 }
                             }
                         }
-                        if has_data {
+                        if has_data && gain > 0.0001 {
                             media_bufs.push(mchunk);
                         }
                     }

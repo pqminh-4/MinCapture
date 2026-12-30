@@ -21,12 +21,21 @@ import { api } from "../../lib/tauri-api";
 import { captureThumbUrl } from "../../lib/media-url";
 import { useAppStore } from "../../stores/useAppStore";
 import { GlassButton } from "../../components/obsidian/GlassPrimitives";
+import { ModalShell } from "../../components/obsidian/ModalShell";
 import { LiquidSegmented, SpotlightCard } from "../../components/obsidian/LiquidControls";
 import type { CaptureRecord } from "../../lib/types";
 
 const PAGE_SIZE = 60;
 
-function LibraryThumb({ rec, rev }: { rec: CaptureRecord; rev: number }) {
+function LibraryThumb({
+  rec,
+  rev,
+  kindLabel,
+}: {
+  rec: CaptureRecord;
+  rev: number;
+  kindLabel: string;
+}) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -36,7 +45,7 @@ function LibraryThumb({ rec, rev }: { rec: CaptureRecord; rev: number }) {
   if (failed || (rec.kind === "recording" && !rec.thumbPath)) {
     const isVideo = rec.kind === "recording";
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-900/90 via-[#0a1426] to-black text-sky-300">
+      <div className="dark-surface flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-900/90 via-[#0a1426] to-black text-sky-300">
         {isVideo ? (
           <Film className="h-8 w-8 text-[var(--accent-primary-soft)]" />
         ) : (
@@ -46,8 +55,8 @@ function LibraryThumb({ rec, rev }: { rec: CaptureRecord; rev: number }) {
           {isVideo
             ? rec.durationMs
               ? `${(rec.durationMs / 1000).toFixed(1)}s`
-              : "VIDEO"
-            : rec.kind.toUpperCase()}
+              : kindLabel
+            : kindLabel}
         </span>
       </div>
     );
@@ -57,6 +66,8 @@ function LibraryThumb({ rec, rev }: { rec: CaptureRecord; rev: number }) {
     <img
       src={`${captureThumbUrl(rec.id)}?v=${rev}`}
       alt={rec.title}
+      loading="lazy"
+      decoding="async"
       crossOrigin="anonymous"
       onError={() => setFailed(true)}
       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
@@ -300,21 +311,29 @@ export function LibraryView() {
               {items.map((rec) => {
                 const hasOcr = rec.ocrText.trim().length > 0;
                 const confirming = confirmDeleteId === rec.id;
+                const kindLabel =
+                  rec.kind === "recording"
+                    ? t("library.recordings")
+                    : rec.kind === "scroll"
+                      ? t("library.scrolls")
+                      : rec.kind === "gif"
+                        ? t("library.gifs")
+                        : t("library.screenshots");
                 return (
                   <SpotlightCard
                     key={rec.id}
                     onClick={() => setActiveCapture(rec, true)}
-                    className="group flex flex-col cursor-pointer"
+                    className="group flex flex-col cursor-pointer [content-visibility:auto] [contain-intrinsic-size:240px_220px]"
                   >
-                    <div className="relative aspect-[16/10] w-full overflow-hidden bg-black/55">
-                      <LibraryThumb rec={rec} rev={thumbRev} />
+                    <div className="dark-surface relative aspect-[16/10] w-full overflow-hidden bg-black/55">
+                      <LibraryThumb rec={rec} rev={thumbRev} kindLabel={kindLabel} />
 
                       {/* Top Badges */}
                       <div className="absolute left-2.5 top-2.5 flex items-center gap-1.5">
                         <span className="liquid-pill rounded-full px-2 py-0.5 font-mono-tabular text-[9.5px] uppercase tracking-wider text-white/90">
                           {rec.kind === "recording" && rec.durationMs
                             ? `${(rec.durationMs / 1000).toFixed(1)}s`
-                            : rec.kind}
+                            : kindLabel}
                         </span>
                         {hasOcr && (
                           <span className="liquid-pill inline-flex items-center gap-1 rounded-full border-[var(--accent-primary)]/40 px-2 py-0.5 text-[9.5px] font-medium text-[var(--accent-primary-soft)]">
@@ -328,8 +347,8 @@ export function LibraryView() {
                         onClick={(e) => toggleFavorite(rec, e)}
                         className={`absolute right-2.5 top-2.5 rounded-xl p-1.5 backdrop-blur-md transition cursor-pointer ${
                           rec.isFavorite
-                            ? "bg-amber-500/20 text-amber-300 border border-amber-400/40"
-                            : "bg-black/55 text-white/55 opacity-0 group-hover:opacity-100 hover:text-white border border-white/10"
+                            ? "bg-amber-500/25 text-amber-300 border border-amber-400/45"
+                            : "bg-black/55 text-white/75 opacity-0 group-hover:opacity-100 hover:text-white border border-white/15"
                         }`}
                       >
                         <Star
@@ -482,54 +501,49 @@ export function LibraryView() {
 
       {/* Inline Edit Title & Tags Modal */}
       {editing && (
-        <div
-          onClick={() => setEditing(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md p-4"
+        <ModalShell
+          onClose={() => setEditing(null)}
+          panelClassName="obsidian-elevated w-full max-w-md rounded-2xl p-5 space-y-4"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="obsidian-elevated w-full max-w-md rounded-2xl p-5 space-y-4"
-          >
-            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
-              <h3 className="text-sm font-semibold text-white">
-                {t("library.editMeta")}
-              </h3>
-              <button
-                onClick={() => setEditing(null)}
-                className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <label className="block space-y-1.5 text-xs">
-              <span className="text-[var(--text-secondary)]">{t("library.titleLabel")}</span>
-              <input
-                type="text"
-                value={editing.title}
-                onChange={(e) => setEditing({ ...editing, title: e.target.value })}
-                className="liquid-input w-full rounded-xl px-3 py-2 text-xs"
-              />
-            </label>
-            <label className="block space-y-1.5 text-xs">
-              <span className="text-[var(--text-secondary)]">{t("library.tagsLabel")}</span>
-              <input
-                type="text"
-                value={editing.tags}
-                onChange={(e) => setEditing({ ...editing, tags: e.target.value })}
-                placeholder="invoice, code, design"
-                className="liquid-input w-full rounded-xl px-3 py-2 text-xs"
-              />
-            </label>
-            <div className="flex justify-end gap-2 pt-1">
-              <GlassButton size="sm" variant="ghost" onClick={() => setEditing(null)}>
-                {t("overlay.cancel")}
-              </GlassButton>
-              <GlassButton size="sm" variant="primary" onClick={() => void handleSaveMeta()}>
-                {t("broadcast.saveChanges")}
-              </GlassButton>
-            </div>
+          <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+            <h3 className="text-sm font-semibold text-white">
+              {t("library.editMeta")}
+            </h3>
+            <button
+              onClick={() => setEditing(null)}
+              className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--obsidian-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
-        </div>
+          <label className="block space-y-1.5 text-xs">
+            <span className="text-[var(--text-secondary)]">{t("library.titleLabel")}</span>
+            <input
+              type="text"
+              value={editing.title}
+              onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+              className="liquid-input w-full rounded-xl px-3 py-2 text-xs"
+            />
+          </label>
+          <label className="block space-y-1.5 text-xs">
+            <span className="text-[var(--text-secondary)]">{t("library.tagsLabel")}</span>
+            <input
+              type="text"
+              value={editing.tags}
+              onChange={(e) => setEditing({ ...editing, tags: e.target.value })}
+              placeholder="invoice, code, design"
+              className="liquid-input w-full rounded-xl px-3 py-2 text-xs"
+            />
+          </label>
+          <div className="flex justify-end gap-2 pt-1">
+            <GlassButton size="sm" variant="ghost" onClick={() => setEditing(null)}>
+              {t("overlay.cancel")}
+            </GlassButton>
+            <GlassButton size="sm" variant="primary" onClick={() => void handleSaveMeta()}>
+              {t("broadcast.saveChanges")}
+            </GlassButton>
+          </div>
+        </ModalShell>
       )}
     </div>
   );

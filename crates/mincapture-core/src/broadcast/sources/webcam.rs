@@ -288,6 +288,7 @@ fn run_ffmpeg_dshow_webcam(
         let Ok(mut child) = cmd.spawn() else {
             continue;
         };
+        crate::platform::job_object::assign_child_to_kill_job(&child);
         let Some(mut stdout) = child.stdout.take() else {
             let _ = child.kill();
             let _ = child.wait();

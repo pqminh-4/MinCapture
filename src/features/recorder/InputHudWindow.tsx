@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { safeListen } from "../../lib/tauri-runtime";
 import { useSyncWindowSettings } from "../../lib/window-sync";
-import type { InputEventPayload } from "../../lib/types";
+import type { CaptureCountdownEvent, InputEventPayload } from "../../lib/types";
+
+interface ScrollProgressPayload {
+  step: number;
+  maxFrames: number;
+  totalHeight: number;
+  done?: boolean;
+}
 
 interface KeyPillItem {
   id: number;
@@ -17,9 +25,12 @@ interface ClickRippleItem {
 }
 
 export function InputHudWindow() {
+  const { t } = useTranslation();
   useSyncWindowSettings();
   const [pills, setPills] = useState<KeyPillItem[]>([]);
   const [ripples, setRipples] = useState<ClickRippleItem[]>([]);
+  const [countdown, setCountdown] = useState<CaptureCountdownEvent | null>(null);
+  const [scrollProg, setScrollProg] = useState<ScrollProgressPayload | null>(null);
   const timersRef = useRef<Set<number>>(new Set());
 
   useEffect(() => {
@@ -87,9 +98,30 @@ export function InputHudWindow() {
       }
     );
 
+    const unCountdown = safeListen<CaptureCountdownEvent>(
+      "mincapture://capture-countdown",
+      (ev) => {
+        if (!cancelled) setCountdown(ev.payload.active ? ev.payload : null);
+      }
+    );
+
+    const unScroll = safeListen<ScrollProgressPayload>(
+      "mincapture://scroll-progress",
+      (ev) => {
+        if (cancelled) return;
+        if (ev.payload.done || ev.payload.step <= 0) {
+          setScrollProg(null);
+        } else {
+          setScrollProg(ev.payload);
+        }
+      }
+    );
+
     return () => {
       cancelled = true;
       unlisten.then((u) => u()).catch(() => {});
+      unCountdown.then((u) => u()).catch(() => {});
+      unScroll.then((u) => u()).catch(() => {});
       for (const tid of timersRef.current) {
         window.clearTimeout(tid);
       }
@@ -97,7 +129,8 @@ export function InputHudWindow() {
     };
   }, []);
 
-  if (pills.length === 0 && ripples.length === 0) return null;
+  const hasStatus = Boolean(countdown?.active || scrollProg);
+  if (pills.length === 0 && ripples.length === 0 && !hasStatus) return null;
 
   return (
     <div className="pointer-events-none fixed inset-0 overflow-hidden select-none">
@@ -130,6 +163,32 @@ export function InputHudWindow() {
           </div>
         );
       })}
+
+      {/* Floating Capture Countdown Pill (Always visible even when Main window is hidden) */}
+      {countdown?.active && (
+        <div className="dark-surface fixed inset-x-0 bottom-14 flex justify-center">
+          <div className="obsidian-elevated flex items-center gap-3 rounded-full border border-[var(--accent-primary)]/55 px-5 py-2.5 text-xs text-white shadow-2xl">
+            <span className="font-mono-tabular text-base font-bold text-[var(--accent-primary-soft)]">
+              {countdown.remainingSec}s
+            </span>
+            <span>{t("hub.countdownHint")}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Scrolling Capture Progress Pill */}
+      {scrollProg && (
+        <div className="dark-surface fixed inset-x-0 bottom-14 flex justify-center">
+          <div className="obsidian-elevated flex items-center gap-3 rounded-full border border-sky-400/50 px-5 py-2.5 text-xs text-white shadow-2xl">
+            <span className="h-2 w-2 rounded-full bg-sky-400 animate-pulse" />
+            <span className="font-mono-tabular font-semibold text-sky-300">
+              {scrollProg.step}/{scrollProg.maxFrames}
+            </span>
+            <span className="font-mono-tabular text-white/75">{scrollProg.totalHeight}px</span>
+            <span className="text-white/85">{t("overlay.scrollProgressHint")}</span>
+          </div>
+        </div>
+      )}
 
       {/* Floating Bottom-Center Keystroke Pills */}
       {pills.length > 0 && (

@@ -65,7 +65,7 @@ export function RecorderHudWindow() {
       perfNow: performance.now(),
       running: next.status === "recording",
     };
-    if (next.status === "idle") {
+    if (next.status === "idle" || next.status === "error") {
       setStopping(false);
       setLevels({ system: 0, mic: 0 });
     } else if (next.status === "finalizing") {
@@ -104,21 +104,25 @@ export function RecorderHudWindow() {
       }
     );
 
+    return () => {
+      cancelled = true;
+      unState.then((u) => u()).catch(() => {});
+      unLevels.then((u) => u()).catch(() => {});
+      unHelpers.then((u) => u()).catch(() => {});
+    };
+  }, []);
+
+  // Only tick timer while actively recording (0% CPU when hidden/idle/paused/error)
+  useEffect(() => {
+    if (state.status !== "recording") return;
     const tick = window.setInterval(() => {
       const a = anchorRef.current;
       if (a.running) {
         setDisplayMs(a.baseMs + Math.round(performance.now() - a.perfNow));
       }
     }, 100);
-
-    return () => {
-      cancelled = true;
-      unState.then((u) => u()).catch(() => {});
-      unLevels.then((u) => u()).catch(() => {});
-      unHelpers.then((u) => u()).catch(() => {});
-      window.clearInterval(tick);
-    };
-  }, []);
+    return () => window.clearInterval(tick);
+  }, [state.status]);
 
   const togglePause = async () => {
     try {
@@ -189,11 +193,13 @@ export function RecorderHudWindow() {
         <GripVertical className="h-4 w-4 text-white/35 pointer-events-none" />
         <span
           className={`h-2.5 w-2.5 rounded-full pointer-events-none ${
-            state.status === "paused"
-              ? "bg-amber-400"
-              : state.status === "finalizing"
-                ? "bg-sky-400 animate-pulse"
-                : "bg-rose-500 animate-rec-pulse"
+            state.status === "error"
+              ? "bg-amber-500"
+              : state.status === "paused"
+                ? "bg-amber-400"
+                : state.status === "finalizing"
+                  ? "bg-sky-400 animate-pulse"
+                  : "bg-rose-500 animate-rec-pulse"
           }`}
         />
         <div className="pointer-events-none">
@@ -201,11 +207,13 @@ export function RecorderHudWindow() {
             {formatTimer(displayMs)}
           </div>
           <div className="mt-0.5 font-mono-tabular text-[9px] uppercase tracking-wider text-[var(--accent-titanium)]">
-            {state.status === "paused"
-              ? t("recorder.paused")
-              : state.status === "finalizing"
-                ? t("recorder.finalizing")
-                : state.encoder}{" "}
+            {state.status === "error"
+              ? t("recorder.error")
+              : state.status === "paused"
+                ? t("recorder.paused")
+                : state.status === "finalizing"
+                  ? t("recorder.finalizing")
+                  : state.encoder}{" "}
             • {state.fps}fps
           </div>
         </div>

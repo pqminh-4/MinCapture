@@ -633,6 +633,7 @@ impl FfmpegPipeSink {
         let mut child = cmd
             .spawn()
             .map_err(|e| format!("FFmpeg broadcast pipeline failed: {e}"))?;
+        crate::platform::job_object::assign_child_to_kill_job(&child);
 
         let stderr_tail = Arc::new(Mutex::new(Vec::<String>::new()));
         // Drain stderr continuously so Windows' 4KB stderr pipe buffer can never fill and deadlock FFmpeg.

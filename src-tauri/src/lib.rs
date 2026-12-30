@@ -12,6 +12,9 @@ impl events::CoreEventSink for TauriEventSink {
         if let Ok(val) = serde_json::from_str::<serde_json::Value>(&payload_json) {
             let _ = self.0.emit(event, val);
         }
+        if event == "mincapture://broadcast-error" || event == "mincapture://recorder-state" {
+            sync_tray_recording_indicator(&self.0);
+        }
     }
 }
 
@@ -26,6 +29,7 @@ use tauri::http::{header, Response, StatusCode};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
 
@@ -81,8 +85,9 @@ pub fn register_hotkeys(app: &AppHandle, config: &HotkeyConfig) -> Vec<String> {
                                 if let Some(updated) =
                                     st.broadcast.trigger_transition(Some(sid.clone()), false)
                                 {
-                                    let _ = app_handle
-                                        .emit("mincapture://broadcast-project-updated", &updated);
+                                    commands::broadcast_cmd::emit_broadcast_project_sanitized(
+                                        app_handle, &updated,
+                                    );
                                 }
                             }
                         }) {
@@ -581,7 +586,7 @@ fn setup_system_tray(app: &AppHandle, settings: &AppSettings) -> tauri::Result<(
                 app_handle
                     .state::<AppState>()
                     .broadcast
-                    .set_preview_visible(true);
+                    .set_window_preview_visible("broadcast", true);
                 if let Some(w) = app_handle.get_webview_window("broadcast") {
                     vibrancy::restore_window_after_capture(&w);
                     let _ = app_handle.emit_to(
@@ -598,9 +603,7 @@ fn setup_system_tray(app: &AppHandle, settings: &AppSettings) -> tauri::Result<(
                 let _ = app_handle.emit_to("main", "mincapture://trigger-update-check", ());
             }
             "tray_quit" => {
-                let state = app_handle.state::<AppState>();
-                state.shutdown_all();
-                app_handle.exit(0);
+                request_safe_quit(app_handle);
             }
             _ => {}
         })
@@ -626,6 +629,45 @@ fn setup_system_tray(app: &AppHandle, settings: &AppSettings) -> tauri::Result<(
     Ok(())
 }
 
+fn request_safe_quit(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if state.is_capture_or_broadcast_active() {
+        if let Some(w) = app.get_webview_window("main") {
+            vibrancy::restore_window_after_capture(&w);
+        }
+        let _ = app.emit_to("main", "mincapture://confirm-exit-while-recording", ());
+        return;
+    }
+    state.shutdown_all();
+    app.exit(0);
+}
+
+fn show_fatal_error_dialog(title: &str, message: &str) {
+    tracing::error!("{title}: {message}");
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::core::PCWSTR;
+        use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+        let title_w: Vec<u16> = std::ffi::OsStr::new(title)
+            .encode_wide()
+            .chain(Some(0))
+            .collect();
+        let msg_w: Vec<u16> = std::ffi::OsStr::new(message)
+            .encode_wide()
+            .chain(Some(0))
+            .collect();
+        unsafe {
+            let _ = MessageBoxW(
+                None,
+                PCWSTR(msg_w.as_ptr()),
+                PCWSTR(title_w.as_ptr()),
+                MB_OK | MB_ICONERROR,
+            );
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tracing_subscriber::fmt()
@@ -635,9 +677,28 @@ pub fn run() {
         )
         .init();
 
-    let app_state = AppState::init().expect("Failed to initialize MinCapture AppState");
+    let app_state = match AppState::init() {
+        Ok(s) => s,
+        Err(err) => {
+            show_fatal_error_dialog(
+                "MinCapture — Startup Error",
+                &format!(
+                    "MinCapture could not initialize its local data or database:\n\n{err}\n\nPlease check disk permissions or close conflicting processes and try again."
+                ),
+            );
+            std::process::exit(1);
+        }
+    };
 
-    tauri::Builder::default()
+    if let Err(err) = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            app.state::<AppState>()
+                .broadcast
+                .set_preview_visible(true);
+            if let Some(w) = app.get_webview_window("main") {
+                vibrancy::restore_window_after_capture(&w);
+            }
+        }))
         .manage(app_state)
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
@@ -772,6 +833,14 @@ pub fn run() {
         })
         .setup(|app| {
             let state = app.state::<AppState>();
+            // Synchronize `launch_at_startup` with actual Windows Run registry state on boot
+            if let Ok(os_enabled) = app.autolaunch().is_enabled() {
+                if let Ok(mut s) = state.settings.write() {
+                    if s.launch_at_startup != os_enabled {
+                        s.launch_at_startup = os_enabled;
+                    }
+                }
+            }
             let settings = state
                 .settings
                 .read()
@@ -808,7 +877,13 @@ pub fn run() {
             }
 
             let _ = setup_system_tray(app.handle(), &settings);
-            let _ = register_hotkeys(app.handle(), &settings.hotkeys);
+            let failed_hotkeys = register_hotkeys(app.handle(), &settings.hotkeys);
+            if !failed_hotkeys.is_empty() {
+                if let Ok(mut w) = state.startup_hotkey_warnings.write() {
+                    *w = failed_hotkeys.clone();
+                }
+                let _ = app.emit("mincapture://hotkey-warning", &failed_hotkeys);
+            }
 
             // Silent background auto-update check (8s after startup, release builds only)
             #[cfg(not(debug_assertions))]
@@ -843,14 +918,14 @@ pub fn run() {
                     if minimize {
                         api.prevent_close();
                         let _ = window.hide();
-                        let popout_visible = window
-                            .app_handle()
-                            .get_webview_window("broadcast")
-                            .and_then(|w| w.is_visible().ok())
-                            .unwrap_or(false);
-                        if !popout_visible {
-                            state.broadcast.set_preview_visible(false);
-                        }
+                        state.broadcast.set_window_preview_visible("main", false);
+                    } else if state.is_capture_or_broadcast_active() {
+                        api.prevent_close();
+                        let _ = window.app_handle().emit_to(
+                            "main",
+                            "mincapture://confirm-exit-while-recording",
+                            (),
+                        );
                     } else {
                         state.shutdown_all();
                         window.app_handle().exit(0);
@@ -863,18 +938,11 @@ pub fn run() {
                         "mincapture://broadcast-popout-visible",
                         false,
                     );
-                    let main_visible = window
+                    window
                         .app_handle()
-                        .get_webview_window("main")
-                        .and_then(|w| w.is_visible().ok())
-                        .unwrap_or(false);
-                    if !main_visible {
-                        window
-                            .app_handle()
-                            .state::<AppState>()
-                            .broadcast
-                            .set_preview_visible(false);
-                    }
+                        .state::<AppState>()
+                        .broadcast
+                        .set_window_preview_visible("broadcast", false);
                 } else if label == "overlay" {
                     api.prevent_close();
                     let app_handle = window.app_handle().clone();
@@ -900,6 +968,34 @@ pub fn run() {
                     };
                 }
             }
+            WindowEvent::ThemeChanged(_) => {
+                let state = window.app_handle().state::<AppState>();
+                let (alpha, theme_mode) = state
+                    .settings
+                    .read()
+                    .map(|s| (s.glass_alpha, s.theme_mode.clone()))
+                    .unwrap_or_else(|_| (214, "dark".to_string()));
+                if theme_mode == "system" {
+                    let app = window.app_handle();
+                    for lbl in ["main", "broadcast", "recorder-hud"] {
+                        if let Some(w) = app.get_webview_window(lbl) {
+                            let a = if lbl == "recorder-hud" {
+                                alpha.saturating_add(10)
+                            } else {
+                                alpha
+                            };
+                            let _ = vibrancy::apply_obsidian_glass(&w, a, &theme_mode);
+                        }
+                    }
+                    if let Ok(pins) = state.pins.read() {
+                        for pin_id in pins.keys() {
+                            if let Some(pwin) = app.get_webview_window(&format!("pin-{pin_id}")) {
+                                let _ = vibrancy::apply_obsidian_glass(&pwin, alpha, &theme_mode);
+                            }
+                        }
+                    }
+                }
+            }
             WindowEvent::Destroyed => {
                 if let Some(pin_id) = window.label().strip_prefix("pin-") {
                     let state = window.app_handle().state::<AppState>();
@@ -922,6 +1018,8 @@ pub fn run() {
             commands::window_cmd::show_main_window,
             commands::window_cmd::hide_overlay_window,
             commands::window_cmd::set_window_click_through,
+            commands::window_cmd::force_exit_app,
+            commands::window_cmd::get_startup_hotkey_warnings,
             commands::library_cmd::list_captures,
             commands::library_cmd::get_capture,
             commands::library_cmd::update_capture_meta,
@@ -938,6 +1036,10 @@ pub fn run() {
             commands::capture_cmd::scan_qr_in_session,
             commands::capture_cmd::sample_session_pixel,
             commands::capture_cmd::run_scrolling_capture,
+            commands::capture_cmd::repeat_last_region_capture,
+            commands::capture_cmd::save_image_to_path,
+            commands::capture_cmd::import_clipboard_image,
+            commands::capture_cmd::import_image_file,
             commands::ocr_cmd::get_ocr_model_status,
             commands::ocr_cmd::download_ocr_models,
             commands::ocr_cmd::import_local_ocr_models,
@@ -959,6 +1061,8 @@ pub fn run() {
             commands::recorder_cmd::export_trimmed_video,
             commands::recorder_cmd::cancel_video_export,
             commands::broadcast_cmd::broadcast_get_project,
+            commands::broadcast_cmd::broadcast_get_rtmp_stream_key,
+            commands::broadcast_cmd::broadcast_set_rtmp_stream_key,
             commands::broadcast_cmd::broadcast_update_project,
             commands::broadcast_cmd::broadcast_list_devices,
             commands::broadcast_cmd::broadcast_get_status,
@@ -990,7 +1094,10 @@ pub fn run() {
             commands::updater_cmd::skip_update_version,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running MinCapture");
+    {
+        show_fatal_error_dialog("MinCapture — Runtime Error", &err.to_string());
+        std::process::exit(1);
+    }
 }
 
 #[cfg(test)]

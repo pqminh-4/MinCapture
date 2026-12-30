@@ -298,7 +298,7 @@ mod win_impl {
 
     pub fn register_driver(data_dir: &Path) -> Result<VirtualCamDriverStatus, String> {
         let src_dll = locate_vcam_dll(data_dir).ok_or_else(|| {
-            format!("Không tìm thấy file driver {VCAM_DLL_FILENAME} trong gói ứng dụng.")
+            format!("Virtual Camera driver file {VCAM_DLL_FILENAME} was not found in the application bundle.")
         })?;
 
         // If running inside an installed Program Files directory, register that stable path directly;
@@ -322,11 +322,11 @@ mod win_impl {
                             .unwrap_or(false);
                         if !same {
                             return Err(format!(
-                                "Không thể cập nhật {VCAM_DLL_FILENAME} vì đang được ứng dụng khác (Zoom/Teams/Trình duyệt) sử dụng. Hãy đóng các ứng dụng dùng camera rồi thử lại. ({err})"
+                                "Cannot update {VCAM_DLL_FILENAME} while another app (Zoom/Teams/Browser) is using it. Please close camera apps and retry. ({err})"
                             ));
                         }
                     } else {
-                        return Err(format!("Không thể sao chép {VCAM_DLL_FILENAME}: {err}"));
+                        return Err(format!("Failed copying {VCAM_DLL_FILENAME}: {err}"));
                     }
                 }
             }
@@ -341,7 +341,7 @@ mod win_impl {
         run_regsvr32_elevated(&args)?;
         let status = inspect_driver_status(data_dir);
         if !status.registered {
-            return Err("Đã chạy regsvr32 nhưng chưa thấy khóa đăng ký MinCapture Virtual Camera trong Registry.".to_string());
+            return Err("regsvr32 completed, but MinCapture Virtual Camera was not found in Windows Registry.".to_string());
         }
         Ok(status)
     }
@@ -354,17 +354,19 @@ mod win_impl {
             .map(PathBuf::from)
             .filter(|p| p.is_file())
             .or_else(|| locate_vcam_dll(data_dir))
-            .ok_or_else(|| format!("Không tìm thấy {VCAM_DLL_FILENAME} để gỡ đăng ký."))?;
+            .ok_or_else(|| format!("Could not locate {VCAM_DLL_FILENAME} to unregister."))?;
 
         let args = format!("/u /s \"{}\"", target.to_string_lossy());
         run_regsvr32_elevated(&args)?;
         Ok(inspect_driver_status(data_dir))
     }
 
-    /// Owns the Windows Shared Memory mapping (`Local\MinCaptureVirtualCam_v1`).
+    /// Owns the Windows Shared Memory mapping (`Local\MinCaptureVirtualCam_v1`) plus a reusable
+    /// staging buffer to eliminate per-frame 8.3 MB heap allocations at 1080p.
     pub struct SharedMemRegion {
         handle: HANDLE,
         view: MEMORY_MAPPED_VIEW_ADDRESS,
+        scratch: Vec<u8>,
     }
 
     // SAFETY: The mapped address belongs to this process for the lifetime of `SharedMemRegion`
@@ -444,11 +446,15 @@ mod win_impl {
                     hdr.version.store(VCAM_VERSION, Ordering::Release);
                     hdr.magic.store(VCAM_MAGIC, Ordering::Release);
                 }
-                Ok(Self { handle, view })
+                Ok(Self {
+                    handle,
+                    view,
+                    scratch: Vec::new(),
+                })
             }
         }
 
-        pub fn write_frame(&self, frame: &VirtualCamFrame) {
+        pub fn write_frame(&mut self, frame: &VirtualCamFrame) {
             let (dw, dh) = compute_vcam_dimensions(frame.width, frame.height);
             let dst_len = (dw as usize) * (dh as usize) * 4;
             if dst_len > VCAM_SLOT_BYTES {
@@ -466,21 +472,22 @@ mod win_impl {
                 hdr.slot_seq[next_slot].store(odd_seq, Ordering::Release);
                 std::sync::atomic::fence(Ordering::Release);
 
-                // Scale into an owned scratch buffer first, then write into shared memory via raw pointer
-                // copy (avoids constructing `&mut [u8]` over live cross-process shared memory — UB-free).
-                let mut staged = vec![0u8; dst_len];
+                // Reuse owned scratch buffer across frames (0 heap allocations per frame at steady state)
+                if self.scratch.len() != dst_len {
+                    self.scratch.resize(dst_len, 0);
+                }
                 scale_rgba_nearest(
                     &frame.rgba,
                     frame.width,
                     frame.height,
-                    &mut staged,
+                    &mut self.scratch,
                     dw,
                     dh,
                 );
 
                 let base_ptr = self.view.Value as *mut u8;
                 let slot_ptr = base_ptr.add(VCAM_HEADER_BYTES + next_slot * VCAM_SLOT_BYTES);
-                std::ptr::copy_nonoverlapping(staged.as_ptr(), slot_ptr, dst_len);
+                std::ptr::copy_nonoverlapping(self.scratch.as_ptr(), slot_ptr, dst_len);
 
                 let flip_u32 = if frame.flip_h { 1 } else { 0 };
                 hdr.slot_width[next_slot].store(dw, Ordering::Release);
@@ -567,7 +574,7 @@ mod win_impl {
         pub fn open_or_create() -> Result<Self, String> {
             Err("Virtual Camera is only supported on Windows.".to_string())
         }
-        pub fn write_frame(&self, _frame: &VirtualCamFrame) {}
+        pub fn write_frame(&mut self, _frame: &VirtualCamFrame) {}
         pub fn set_inactive(&self) {}
         pub fn active_clients(&self) -> u32 {
             0
@@ -591,7 +598,7 @@ impl VirtualCamSink {
     }
 
     pub fn start_named(shm_name: &str) -> Result<Self, String> {
-        let shm = win_impl::SharedMemRegion::open_or_create_named(shm_name)?;
+        let mut shm = win_impl::SharedMemRegion::open_or_create_named(shm_name)?;
         let (tx, rx) = mpsc::sync_channel::<VirtualCamFrame>(1);
         let clients_cache = Arc::new(AtomicU32::new(shm.active_clients()));
         let clients_clone = clients_cache.clone();

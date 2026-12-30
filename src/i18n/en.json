@@ -10,7 +10,7 @@
   },
   "app": {
     "name": "MinCapture",
-    "tagline": "Obsidian Capture & Local OCR Studio",
+    "tagline": "Studio Crimson Capture & Local OCR",
     "ready": "Ready",
     "trayHint": "Minimize to System Tray"
   },
@@ -45,9 +45,12 @@
       "color": "Color Picker",
       "colorDesc": "8x pixel magnifier with HEX / RGB / HSL / OKLCH copy",
       "record": "Screen Record",
-      "recordDesc": "60 FPS GPU encoding (NVENC/QSV/AMF), System Audio + Mic + Webcam"
+      "recordDesc": "60 FPS GPU encoding (NVENC/QSV/AMF), System Audio + Mic + Webcam",
+      "repeatRegion": "Repeat Last Region",
+      "repeatRegionDesc": "Instantly re-capture the exact coordinates of your previous region"
     },
     "delayLabel": "Timer",
+    "countdownHint": "Capture countdown • Press Esc to cancel",
     "delayNone": "Instant",
     "delaySeconds": "{{count}}s delay",
     "broadcastTitle": "Broadcast Studio",
@@ -80,6 +83,7 @@
     "scanningOcr": "Running local OCR...",
     "noTextFound": "No text recognized in selected region.",
     "scrollMinSize": "Please select a scrollable region of at least 48×48px.",
+    "scrollProgressHint": "Scrolling capture • Press Esc to stop & stitch now",
     "result": "Result",
     "copyAndClose": "Copy & Close",
     "copy": "Copy",
@@ -100,7 +104,7 @@
   },
   "studio": {
     "emptyTitle": "No image or video loaded in Studio",
-    "emptyDesc": "Take a new capture or pick an item from Library to open Obsidian Studio.",
+    "emptyDesc": "Take a new capture or pick an item from Library to open MinCapture Studio.",
     "openLibrary": "Open Library",
     "loadError": "Unable to load this image (the file may have been moved or deleted from disk).",
     "editFrame": "Annotate Still Frame",
@@ -146,10 +150,12 @@
       "redo": "Redo",
       "copyImage": "Copy Image",
       "overwriteSave": "Overwrite original file",
+      "saveAs": "Save As...",
       "exportImage": "Export Copy",
       "pinImage": "Pin to Screen",
       "clearAnnotations": "Clear Annotations"
     },
+    "dropHint": "Drop an image file (.png, .jpg, .webp) to open in Studio",
     "trimmer": {
       "title": "Quick Trim & Video / GIF Export",
       "playTrim": "Play Trim",
@@ -196,6 +202,7 @@
     "recording": "REC",
     "paused": "PAUSED",
     "finalizing": "SAVING...",
+    "error": "REC ERROR",
     "pause": "Pause",
     "resume": "Resume",
     "stop": "Stop & Save",
@@ -232,6 +239,9 @@
     "themeSystem": "System",
     "accentTheme": "Studio Accent Palette",
     "saveSuccess": "Settings saved successfully",
+    "hotkeyRecordDesc": "Click any shortcut pill and press a key combination (Backspace to clear, Esc to cancel).",
+    "hotkeyRecordHint": "Press keys...",
+    "resetHotkeys": "Reset Defaults",
     "ocrModels": {
       "title": "Local ONNX Model Manager (100% Offline)",
       "desc": "Download the PP-OCRv5 ONNX package (~12.9 MB, SHA-256 verified) once for high-accuracy Vietnamese + English + Code recognition, then run completely offline forever.",
@@ -239,6 +249,7 @@
       "statusMissing": "Not Installed",
       "downloadBtn": "Download Vietnamese + English Models",
       "downloading": "Downloading models...",
+      "readyToast": "PP-OCRv5 ONNX models installed and ready offline!",
       "engineLabel": "OCR Recognition Engine",
       "langLabel": "Preferred Language Profile",
       "winrtFallback": "Built-in Windows OCR (WinRT)",
@@ -319,6 +330,11 @@
     "stats": "Live Stats",
     "startStream": "Start Streaming",
     "stopStream": "Stop Streaming",
+    "reconnecting": "Reconnecting RTMP (attempt {{attempt}}/5)...",
+    "moveUp": "Move Layer Up",
+    "moveDown": "Move Layer Down",
+    "muteMedia": "Mute Media",
+    "unmuteMedia": "Unmute Media",
     "startRecord": "Start Recording",
     "stopRecord": "Stop Recording",
     "pauseRecord": "Pause",
@@ -346,7 +362,7 @@
     "advancedAudio": "Advanced Audio & Multi-Track",
     "chromaKey": "Chroma Key",
     "colorCorrection": "Color Correction & Opacity",
-    "obsidianFrame": "Obsidian Corners, Rotation & Rim",
+    "obsidianFrame": "Studio Corners, Rotation & Rim",
     "canvasLockedNotice": "Canvas resolution and FPS cannot be changed while Recording, Streaming, or Replay Buffer is active.",
     "missingStreamKey": "Please enter your RTMP Stream Key before going live.",
     "replayDesc": "Replay Buffer continuously records a rolling ring on your GPU encoder (~2% CPU). Press the hotkey or Save Replay Clip at any moment to save an instant MP4 highlight.",
@@ -372,7 +388,29 @@
     "virtualCamFps": "Frame Rate",
     "virtualCamMirror": "Mirror Flip",
     "virtualCamClients": "connected",
-    "virtualCamTip": "Select \"MinCapture Virtual Camera\" in Zoom, Google Meet, Microsoft Teams, or Discord. When stopped, clients seamlessly receive the Obsidian Standby Slate."
+    "virtualCamTip": "Select \"MinCapture Virtual Camera\" in Zoom, Google Meet, Microsoft Teams, or Discord. When stopped, clients seamlessly receive the Studio Standby Slate.",
+    "initializingGpu": "Initializing DX12 GPU Compositor...",
+    "modals": {
+      "tabDisplay": "Display Capture",
+      "tabWindow": "Window Capture (WGC)",
+      "tabWebcam": "Webcam / Video",
+      "tabImage": "Image / Logo",
+      "tabText": "Text / Clock",
+      "tabColor": "Studio Gradient",
+      "tabMedia": "Media (MP4/GIF)",
+      "tabVideo": "Video Canvas & FPS",
+      "tabRecording": "Recording & Encoder",
+      "tabReplay": "Replay Buffer",
+      "tabStream": "RTMP Livestream",
+      "gpuFiltersSubtitle": "Real-time DX12 GPU Shader Filters (0% CPU overhead)",
+      "resetDefaults": "Reset Defaults",
+      "channelName": "Channel Name",
+      "wasapiDevice": "WASAPI Device",
+      "systemDefault": "System Default",
+      "aiNoiseToggle": "AI Noise Suppression (RNNoise + Gate + Comp)",
+      "dspSubtitle": "48 kHz Real-Time Rust DSP Chain",
+      "multiTrackSubtitle": "Track 1 = Master Mix / Stream • Track 2–4 = Isolated Recording Tracks for DaVinci Resolve / Premiere"
+    }
   },
   "updater": {
     "cardTitle": "Application Updates (Auto-Updater)",
@@ -399,5 +437,12 @@
     "skippedToast": "Skipped update notifications for v{{version}}.",
     "checkFailed": "Could not check for updates",
     "activeSessionBlocked": "Please stop your active recording or livestream before installing the update."
+  },
+  "exitConfirm": {
+    "title": "Active Recording or Livestream",
+    "desc": "A recording or broadcast session is currently running. Would you like to stop, finalize and save your video before exiting MinCapture?",
+    "keepRecording": "Keep Recording",
+    "saveAndExit": "Save Video & Exit",
+    "saving": "Saving & exiting..."
   }
 }

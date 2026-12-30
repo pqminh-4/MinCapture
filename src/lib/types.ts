@@ -163,7 +163,7 @@ export interface HardwareProbe {
 }
 
 export interface RecordingStatePayload {
-  status: "idle" | "recording" | "paused" | "finalizing";
+  status: "idle" | "recording" | "paused" | "finalizing" | "error";
   elapsedMs: number;
   encoder: string;
   fps: number;

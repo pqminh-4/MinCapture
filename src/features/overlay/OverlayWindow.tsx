@@ -305,10 +305,7 @@ export function OverlayWindow() {
         });
         setOcrResult(res);
         if (res.fullText.trim()) {
-          // Backend auto-copies when settings.ocr.autoCopy is enabled; avoid duplicate clipboard lock
-          if (settings && !settings.ocr.autoCopy) {
-            await api.copyText(res.fullText);
-          }
+          // Backend handles auto-copy strictly according to settings.ocr.autoCopy
           setStatusMessage(t("toast.ocrSuccess", { ms: res.elapsedMs }));
         } else {
           setStatusMessage(t("overlay.noTextFound"));

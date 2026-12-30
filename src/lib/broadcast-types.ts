@@ -42,6 +42,8 @@ export type SourceKind =
       type: "media";
       file_path: string;
       looping: boolean;
+      volume?: number;
+      muted?: boolean;
     };
 
 export interface SourceTransform {
@@ -139,6 +141,7 @@ export interface RtmpConfig {
   service: "youtube" | "twitch" | "facebook" | "kick" | "custom" | string;
   serverUrl: string;
   streamKey: string;
+  hasStreamKey?: boolean;
 }
 
 export interface VirtualCamConfig {
@@ -210,6 +213,8 @@ export interface BroadcastRuntimeStatus {
   recording: boolean;
   paused: boolean;
   streaming: boolean;
+  streamReconnecting?: boolean;
+  streamReconnectAttempt?: number;
   replayBufferActive: boolean;
   virtualCamActive: boolean;
   virtualCamClients: number;

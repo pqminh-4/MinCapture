@@ -23,9 +23,35 @@ fn extract_hotkey_signature(proj: &BroadcastProject) -> (String, Vec<(String, Op
     )
 }
 
+pub fn emit_broadcast_project_sanitized(app: &AppHandle, project: &BroadcastProject) {
+    let sanitized = project.sanitized_for_ui();
+    let _ = app.emit_to("main", "mincapture://broadcast-project-updated", &sanitized);
+    let _ = app.emit_to(
+        "broadcast",
+        "mincapture://broadcast-project-updated",
+        &sanitized,
+    );
+}
+
 #[tauri::command]
 pub fn broadcast_get_project(state: State<'_, AppState>) -> Result<BroadcastProject, String> {
-    state.broadcast.get_project()
+    state.broadcast.get_project_sanitized()
+}
+
+#[tauri::command]
+pub fn broadcast_get_rtmp_stream_key(state: State<'_, AppState>) -> Result<String, String> {
+    state.broadcast.get_rtmp_stream_key()
+}
+
+#[tauri::command]
+pub fn broadcast_set_rtmp_stream_key(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    stream_key: String,
+) -> Result<BroadcastProject, String> {
+    let updated = state.broadcast.set_rtmp_stream_key(stream_key)?;
+    emit_broadcast_project_sanitized(&app, &updated);
+    Ok(updated)
 }
 
 #[tauri::command]
@@ -47,12 +73,15 @@ pub fn broadcast_update_project(
     // (avoids unregister_all()/register thrashing at 25 Hz during canvas drags & fader moves!)
     if prev_sig.as_ref() != Some(&next_sig) {
         if let Ok(settings) = state.settings.read() {
-            let _ = crate::register_hotkeys(&app, &settings.hotkeys);
+            let failed = crate::register_hotkeys(&app, &settings.hotkeys);
+            if !failed.is_empty() {
+                let _ = app.emit("mincapture://hotkey-warning", &failed);
+            }
         }
     }
 
-    // Keep Main Window and Broadcast Popout 100% synchronized
-    let _ = app.emit("mincapture://broadcast-project-updated", &saved);
+    // Keep Main Window and Broadcast Popout 100% synchronized without leaking stream keys
+    emit_broadcast_project_sanitized(&app, &saved);
     Ok(saved)
 }
 
@@ -111,7 +140,7 @@ pub fn broadcast_trigger_transition(
         .broadcast
         .trigger_transition(target_scene_id, instant.unwrap_or(false))
     {
-        let _ = app.emit("mincapture://broadcast-project-updated", &updated);
+        emit_broadcast_project_sanitized(&app, &updated);
     }
 }
 
@@ -182,7 +211,7 @@ pub async fn broadcast_stop_record(
         db.insert_capture(&record).map_err(|e| e.to_string())?;
     }
 
-    let _ = app.emit("mincapture://library-updated", &record);
+    let _ = app.emit("mincapture://library-updated", &record.id);
     crate::sync_tray_recording_indicator(&app);
     crate::notify_media_saved_if_in_tray(&app, false, &record.title, record.duration_ms);
     Ok(record)
@@ -226,7 +255,7 @@ pub async fn broadcast_save_replay(
         db.insert_capture(&record).map_err(|e| e.to_string())?;
     }
 
-    let _ = app.emit("mincapture://library-updated", &record);
+    let _ = app.emit("mincapture://library-updated", &record.id);
     crate::notify_media_saved_if_in_tray(&app, true, &record.title, record.duration_ms);
     Ok(record)
 }
@@ -344,13 +373,21 @@ pub fn broadcast_fetch_preview_frame(
 }
 
 #[tauri::command]
-pub fn broadcast_set_preview_visible(state: State<'_, AppState>, visible: bool) {
-    state.broadcast.set_preview_visible(visible);
+pub fn broadcast_set_preview_visible(
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+    visible: bool,
+) {
+    state
+        .broadcast
+        .set_window_preview_visible(window.label(), visible);
 }
 
 #[tauri::command]
 pub fn open_broadcast_popout(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    state.broadcast.set_preview_visible(true);
+    state
+        .broadcast
+        .set_window_preview_visible("broadcast", true);
     let (alpha, theme_mode) = state
         .settings
         .read()
@@ -367,7 +404,10 @@ pub fn open_broadcast_popout(app: AppHandle, state: State<'_, AppState>) -> Resu
 }
 
 #[tauri::command]
-pub fn close_broadcast_popout(app: AppHandle) -> Result<(), String> {
+pub fn close_broadcast_popout(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    state
+        .broadcast
+        .set_window_preview_visible("broadcast", false);
     if let Some(win) = app.get_webview_window("broadcast") {
         let _ = win.hide();
         let _ = app.emit_to("broadcast", "mincapture://broadcast-popout-visible", false);

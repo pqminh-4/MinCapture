@@ -143,7 +143,7 @@ export function MonitorPickerModal({
                 }}
                 className="group absolute p-1.5 cursor-pointer focus:outline-none"
               >
-                <div className="flex h-full w-full flex-col items-center justify-center rounded-xl border border-white/14 bg-gradient-to-br from-[#101c30]/90 to-[#060912]/95 p-2 text-center shadow-lg transition-all duration-150 group-hover:scale-[1.02] group-hover:border-[var(--accent-primary-soft)] group-hover:shadow-[0_0_26px_-4px_var(--accent-primary-glow)]">
+                <div className="dark-surface flex h-full w-full flex-col items-center justify-center rounded-xl border border-white/14 bg-gradient-to-br from-[#101c30]/90 to-[#060912]/95 p-2 text-center shadow-lg transition-all duration-150 group-hover:scale-[1.02] group-hover:border-[var(--accent-primary-soft)] group-hover:shadow-[0_0_26px_-4px_var(--accent-primary-glow)]">
                   <div className="flex flex-wrap items-center justify-center gap-1.5">
                     <span className="font-mono-tabular flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--accent-primary-bg)] text-xs font-bold text-[var(--accent-primary-soft)] border border-[var(--accent-primary)]/40">
                       {idx + 1}

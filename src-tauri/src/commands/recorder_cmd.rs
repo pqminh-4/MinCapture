@@ -76,11 +76,26 @@ fn position_recorder_helper_windows(app: &AppHandle, rx: i32, ry: i32, rw: u32, 
         }
     }
 
-    // Span transparent click-through input-hud across the entire virtual desktop for true cursor ripples
+    // Pre-size transparent click-through input-hud across virtual desktop WITHOUT showing or stealing focus
     if let Some(ihud) = app.get_webview_window("input-hud") {
         let (vx, vy, vw, vh) = get_virtual_desktop_bounds();
-        let _ = vibrancy::set_window_rect_physical(&ihud, vx, vy, vw.max(800), vh.max(600));
+        let _ = vibrancy::set_window_rect_physical_opts(
+            &ihud,
+            vx,
+            vy,
+            vw.max(800),
+            vh.max(600),
+            false,
+            false,
+        );
         let _ = ihud.set_ignore_cursor_events(true);
+    }
+}
+
+struct FfmpegBusyGuard(std::sync::Arc<std::sync::atomic::AtomicBool>);
+impl Drop for FfmpegBusyGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
     }
 }
 
@@ -107,6 +122,15 @@ pub async fn download_ffmpeg_component(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<SystemComponentsReport, String> {
+    if state
+        .ffmpeg_download_busy
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err("FFmpeg download is already in progress".to_string());
+    }
+    let _busy = FfmpegBusyGuard(state.ffmpeg_download_busy.clone());
+
     let data_dir = state.data_dir.clone();
     let models_dir = state.models_dir.clone();
     let sink = crate::tauri_event_sink(&app);
@@ -196,6 +220,7 @@ pub async fn start_recording(
                 hook.stop();
             }
             let _ = crate::commands::window_cmd::show_main_window(app.clone());
+            let _ = app.emit("mincapture://capture-error", &err);
             crate::sync_tray_recording_indicator(&app);
             return Err(err);
         }
@@ -223,8 +248,17 @@ pub async fn start_recording(
             hook.set_enabled_with_filters(&sink, true, want_clicks, want_keys);
         }
         if let Some(ihud) = app.get_webview_window("input-hud") {
+            let (vx, vy, vw, vh) = get_virtual_desktop_bounds();
+            let _ = vibrancy::set_window_rect_physical_opts(
+                &ihud,
+                vx,
+                vy,
+                vw.max(800),
+                vh.max(600),
+                true,
+                false,
+            );
             let _ = ihud.set_ignore_cursor_events(true);
-            let _ = ihud.show();
         }
     }
 
@@ -294,8 +328,9 @@ pub async fn stop_recording(
     let record = match stop_res {
         Ok(r) => r,
         Err(err) => {
-            // Always restore the main window on error so the app is never left invisible
+            // Always restore the main window on error and report error to user
             let _ = crate::commands::window_cmd::show_main_window(app.clone());
+            let _ = app.emit("mincapture://capture-error", &err);
             return Err(err);
         }
     };
@@ -359,16 +394,27 @@ pub fn toggle_input_hud(
     let settings = state.settings.read().map_err(|e| e.to_string())?.clone();
     let mut hook = state.input_hook.lock().map_err(|e| e.to_string())?;
     let next = enabled.unwrap_or(!hook.is_active());
-    let clicks = settings.recorder.show_click_effects || next;
-    let keys = settings.recorder.show_keystrokes || next;
+    // Respect user privacy setting `show_keystrokes`: NEVER force WH_KEYBOARD_LL when user turned it off.
+    let mut clicks = settings.recorder.show_click_effects;
+    let keys = settings.recorder.show_keystrokes;
+    if next && !clicks && !keys {
+        clicks = true;
+    }
     let sink = crate::tauri_event_sink(&app);
     let active = hook.set_enabled_with_filters(&sink, next, clicks, keys);
     if let Some(win) = app.get_webview_window("input-hud") {
         if active {
             let (vx, vy, vw, vh) = get_virtual_desktop_bounds();
-            let _ = vibrancy::set_window_rect_physical(&win, vx, vy, vw.max(800), vh.max(600));
+            let _ = vibrancy::set_window_rect_physical_opts(
+                &win,
+                vx,
+                vy,
+                vw.max(800),
+                vh.max(600),
+                true,
+                false,
+            );
             let _ = win.set_ignore_cursor_events(true);
-            let _ = win.show();
         } else {
             let _ = win.hide();
         }

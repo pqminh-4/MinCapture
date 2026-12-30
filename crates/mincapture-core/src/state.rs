@@ -59,8 +59,9 @@ pub struct PinWindowData {
     pub height: u32,
 }
 
-/// Framework-agnostic core state shared by both the Native Avalonia UI (via `mincapture-ffi`)
-/// and the side-by-side Tauri WebView shell (`src-tauri`).
+pub type CaptureRegionRect = (i32, i32, u32, u32);
+
+/// Framework-agnostic core state shared by MinCapture's backend engine and desktop shell.
 pub struct CoreState {
     pub data_dir: PathBuf,
     pub captures_dir: PathBuf,
@@ -73,9 +74,12 @@ pub struct CoreState {
     pub restore_main_after_overlay: Arc<AtomicBool>,
     pub export_cancel: Arc<AtomicBool>,
     pub ocr_download_busy: Arc<AtomicBool>,
+    pub ffmpeg_download_busy: Arc<AtomicBool>,
     pub capture_in_flight: Arc<AtomicBool>,
     pub capture_countdown_cancel: Arc<AtomicBool>,
     pub update_in_progress: Arc<AtomicBool>,
+    pub startup_hotkey_warnings: Arc<RwLock<Vec<String>>>,
+    pub last_capture_region: Arc<Mutex<Option<CaptureRegionRect>>>,
     pub instant_previews: Arc<RwLock<HashMap<String, Arc<Vec<u8>>>>>,
     pub pins: Arc<RwLock<HashMap<String, PinWindowData>>>,
     pub ocr: Arc<Mutex<LocalOcrManager>>,
@@ -86,13 +90,23 @@ pub struct CoreState {
 
 impl CoreState {
     pub fn init() -> Result<Self, String> {
-        let proj_dirs = directories::ProjectDirs::from("com", "MinCapture", "MinCapture")
-            .ok_or_else(|| "Unable to resolve application data directory".to_string())?;
+        // Portable mode: if `portable.flag` exists next to executable, store all data & captures beside it.
+        let portable_root = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+            .filter(|dir| dir.join("portable.flag").is_file());
 
-        let data_dir = proj_dirs.data_local_dir().to_path_buf();
-        let default_captures_dir = directories::UserDirs::new()
-            .and_then(|u| u.picture_dir().map(|p| p.join("MinCapture")))
-            .unwrap_or_else(|| data_dir.join("captures"));
+        let (data_dir, default_captures_dir) = if let Some(root) = portable_root {
+            (root.join("data"), root.join("captures"))
+        } else {
+            let proj_dirs = directories::ProjectDirs::from("com", "MinCapture", "MinCapture")
+                .ok_or_else(|| "Unable to resolve application data directory".to_string())?;
+            let data = proj_dirs.data_local_dir().to_path_buf();
+            let captures = directories::UserDirs::new()
+                .and_then(|u| u.picture_dir().map(|p| p.join("MinCapture")))
+                .unwrap_or_else(|| data.join("captures"));
+            (data, captures)
+        };
         let thumbs_dir = data_dir.join("thumbs");
         let models_dir = data_dir.join("models");
 
@@ -107,31 +121,36 @@ impl CoreState {
         let _ = std::fs::create_dir_all(&captures_dir);
 
         // Only sweep stale temp directories if we are the primary running instance (prevents
-        // a second launch from deleting active `.mkv` recording segments of the first instance!).
-        if is_primary_instance_for_cleanup() {
-            let stale_tmp_rec = data_dir.join("tmp_rec");
-            if stale_tmp_rec.exists() {
-                // Only remove folders older than 1 hour so freshly preserved recovery folders survive restarts
-                if let Ok(rd) = std::fs::read_dir(&stale_tmp_rec) {
+        // a second launch from deleting active `.mkv` recording segments or `tmp_replay`!).
+        let is_primary = is_primary_instance_for_cleanup();
+        if is_primary {
+            let sweep_old_subdirs = |dir: PathBuf, max_age_secs: u64| {
+                if !dir.exists() {
+                    return;
+                }
+                if let Ok(rd) = std::fs::read_dir(&dir) {
                     for ent in rd.flatten() {
                         let is_old = ent
                             .metadata()
                             .ok()
                             .and_then(|m| m.modified().ok())
                             .and_then(|t| t.elapsed().ok())
-                            .map(|d| d.as_secs() > 3600)
+                            .map(|d| d.as_secs() > max_age_secs)
                             .unwrap_or(false);
                         if is_old {
                             let _ = std::fs::remove_dir_all(ent.path());
                         }
                     }
                 }
-            }
+            };
+            // Preserve freshly recovered recordings (>= 1h for quick rec, >= 24h for broadcast rec)
+            sweep_old_subdirs(data_dir.join("tmp_rec"), 3600);
+            sweep_old_subdirs(data_dir.join("tmp_broadcast_rec"), 86_400);
         }
 
         let db_path = data_dir.join("mincapture.db");
         let db = Database::open(&db_path).map_err(|e| format!("SQLite init error: {e}"))?;
-        let broadcast = Arc::new(BroadcastEngine::init(&data_dir));
+        let broadcast = Arc::new(BroadcastEngine::init(&data_dir, is_primary));
 
         Ok(Self {
             data_dir,
@@ -145,9 +164,12 @@ impl CoreState {
             restore_main_after_overlay: Arc::new(AtomicBool::new(false)),
             export_cancel: Arc::new(AtomicBool::new(false)),
             ocr_download_busy: Arc::new(AtomicBool::new(false)),
+            ffmpeg_download_busy: Arc::new(AtomicBool::new(false)),
             capture_in_flight: Arc::new(AtomicBool::new(false)),
             capture_countdown_cancel: Arc::new(AtomicBool::new(false)),
             update_in_progress: Arc::new(AtomicBool::new(false)),
+            startup_hotkey_warnings: Arc::new(RwLock::new(Vec::new())),
+            last_capture_region: Arc::new(Mutex::new(None)),
             instant_previews: Arc::new(RwLock::new(HashMap::new())),
             pins: Arc::new(RwLock::new(HashMap::new())),
             ocr: Arc::new(Mutex::new(LocalOcrManager::default())),

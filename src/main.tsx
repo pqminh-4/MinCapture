@@ -1,17 +1,32 @@
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import ReactDOM from "react-dom/client";
 import "./i18n";
 import "./styles/globals.css";
 import { safeGetCurrentWindow } from "./lib/tauri-runtime";
 import { applySurfaceTheme, readStoredThemeMode } from "./lib/window-sync";
 
-import { MainApp } from "./App";
-import { OverlayWindow } from "./features/overlay/OverlayWindow";
-import { RecorderHudWindow } from "./features/recorder/RecorderHudWindow";
-import { WebcamWindow } from "./features/recorder/WebcamWindow";
-import { InputHudWindow } from "./features/recorder/InputHudWindow";
-import { PinWindow } from "./features/pin/PinWindow";
-import { BroadcastPopoutWindow } from "./features/broadcast/BroadcastPopoutWindow";
+// Code-split every window so secondary WebView2 windows never parse/retain Main/Broadcast bundles
+const MainApp = lazy(() => import("./App").then((m) => ({ default: m.MainApp })));
+const OverlayWindow = lazy(() =>
+  import("./features/overlay/OverlayWindow").then((m) => ({ default: m.OverlayWindow }))
+);
+const RecorderHudWindow = lazy(() =>
+  import("./features/recorder/RecorderHudWindow").then((m) => ({ default: m.RecorderHudWindow }))
+);
+const WebcamWindow = lazy(() =>
+  import("./features/recorder/WebcamWindow").then((m) => ({ default: m.WebcamWindow }))
+);
+const InputHudWindow = lazy(() =>
+  import("./features/recorder/InputHudWindow").then((m) => ({ default: m.InputHudWindow }))
+);
+const PinWindow = lazy(() =>
+  import("./features/pin/PinWindow").then((m) => ({ default: m.PinWindow }))
+);
+const BroadcastPopoutWindow = lazy(() =>
+  import("./features/broadcast/BroadcastPopoutWindow").then((m) => ({
+    default: m.BroadcastPopoutWindow,
+  }))
+);
 
 // Apply persisted theme immediately on boot before React paints
 applySurfaceTheme(readStoredThemeMode());
@@ -40,5 +55,7 @@ function resolveWindowComponent() {
 }
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>{resolveWindowComponent()}</React.StrictMode>
+  <React.StrictMode>
+    <Suspense fallback={null}>{resolveWindowComponent()}</Suspense>
+  </React.StrictMode>
 );

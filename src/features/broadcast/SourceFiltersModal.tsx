@@ -1,6 +1,7 @@
 import { X, Sparkles, Sliders, Frame } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { GlassButton } from "../../components/obsidian/GlassPrimitives";
+import { ModalShell } from "../../components/obsidian/ModalShell";
 import { LiquidSlider, LiquidToggle } from "../../components/obsidian/LiquidControls";
 import type { SceneSource, SourceFilters, SourceTransform } from "../../lib/broadcast-types";
 
@@ -23,21 +24,17 @@ export function SourceFiltersModal({
   const patch = (next: Partial<SourceFilters>) => onChange({ ...f, ...next });
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-md p-6"
+    <ModalShell
+      onClose={onClose}
+      panelClassName="obsidian-elevated w-full max-w-xl max-h-[85vh] overflow-y-auto rounded-2xl p-5 space-y-4"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="obsidian-elevated w-full max-w-xl max-h-[85vh] overflow-y-auto rounded-2xl p-5 space-y-4"
-      >
         <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
           <div>
             <h3 className="text-sm font-semibold text-white">
               {t("broadcast.filters")} — {source.name}
             </h3>
             <p className="text-[11px] text-[var(--text-secondary)]">
-              Real-time DX12 GPU Shader Filters (0 CPU overhead)
+              {t("broadcast.modals.gpuFiltersSubtitle")}
             </p>
           </div>
           <button
@@ -334,13 +331,12 @@ export function SourceFiltersModal({
               onTransformChange?.({ ...source.transform, rotationDeg: 0 });
             }}
           >
-            Reset Defaults
+            {t("broadcast.modals.resetDefaults")}
           </GlassButton>
           <GlassButton variant="primary" size="sm" onClick={onClose}>
             {t("common.done")}
           </GlassButton>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }

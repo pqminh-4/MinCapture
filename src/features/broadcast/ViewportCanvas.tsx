@@ -103,6 +103,7 @@ function LiveFeedPane({
     let disposed = false;
     let inFlight = false;
     let latestSeq = 0;
+    let lastFetchedSeq = 0;
     let lastDrawnSeq = 0;
     let rafId: number | null = null;
     let pendingPacket: ArrayBuffer | null = null;
@@ -151,15 +152,21 @@ function LiveFeedPane({
       if (disposed || inFlight || document.hidden) return;
       inFlight = true;
       try {
-        const buf = await api.broadcastFetchPreviewFrame(target, lastDrawnSeq);
+        // Track `lastFetchedSeq` immediately on receipt (instead of waiting ~16ms for rAF `lastDrawnSeq`)
+        // to prevent a tight IPC loop re-cloning the same ~2 MB RGBA frame dozens of times per tick.
+        const buf = await api.broadcastFetchPreviewFrame(target, lastFetchedSeq);
         if (!disposed && buf && buf.byteLength >= 12) {
+          const seq = new DataView(buf).getUint32(8, true);
+          if (seq > lastFetchedSeq) {
+            lastFetchedSeq = seq;
+          }
           schedulePaint(buf);
         }
       } catch {
         // Ignore transient IPC race on shutdown
       } finally {
         inFlight = false;
-        if (!disposed && !document.hidden && latestSeq > lastDrawnSeq) {
+        if (!disposed && !document.hidden && latestSeq > lastFetchedSeq) {
           void pullNext();
         }
       }
@@ -365,7 +372,7 @@ function LiveFeedPane({
               ) : (
                 <>
                   <div className="h-8 w-8 rounded-full border-2 border-[var(--accent-primary)]/40 border-t-[var(--accent-primary)] animate-spin" />
-                  <span>Initializing DX12 GPU Compositor...</span>
+                  <span>{t("broadcast.initializingGpu")}</span>
                 </>
               )}
             </div>
@@ -630,7 +637,7 @@ export function ViewportCanvas({
           />
 
           {/* Center Studio Mode Transition Column + Window-Aware T-Bar */}
-          <div className="obsidian-panel flex w-40 shrink-0 flex-col items-center justify-center gap-3 rounded-2xl p-3">
+          <div className="obsidian-panel flex w-28 xl:w-40 shrink-0 flex-col items-center justify-center gap-2.5 rounded-2xl p-2.5 xl:p-3">
             <GlassButton
               size="sm"
               variant="primary"

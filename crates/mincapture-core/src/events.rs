@@ -2,8 +2,7 @@ use std::sync::Arc;
 
 /// UI-framework-agnostic event publisher used by `mincapture-core` to deliver
 /// real-time telemetry (broadcast stats, VU meters, scroll/export progress,
-/// input HUD events, recorder state) to either the Native Avalonia shell or
-/// the legacy Tauri WebView shell.
+/// input HUD events, recorder state) to the desktop UI shell.
 pub trait CoreEventSink: Send + Sync + 'static {
     fn emit_json(&self, event: &str, payload_json: String);
 }

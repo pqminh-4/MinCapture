@@ -159,29 +159,55 @@ pub fn set_window_rect_physical(
     width: i32,
     height: i32,
 ) -> Result<(), String> {
+    set_window_rect_physical_opts(window, x, y, width, height, true, true)
+}
+
+#[cfg(target_os = "windows")]
+pub fn set_window_rect_physical_opts(
+    window: &WebviewWindow,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    show: bool,
+    activate: bool,
+) -> Result<(), String> {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
         BringWindowToTop, SetForegroundWindow, SetWindowPos, HWND_TOPMOST, SWP_FRAMECHANGED,
-        SWP_SHOWWINDOW,
+        SWP_NOACTIVATE, SWP_SHOWWINDOW,
     };
 
     let hwnd = window.hwnd().map_err(|e| e.to_string())?;
     let h = HWND(hwnd.0);
-    unsafe {
-        // Position spanning the entire virtual desktop and force strictly above Windows 11 Taskbar
-        SetWindowPos(
-            h,
-            HWND_TOPMOST,
-            x,
-            y,
-            width,
-            height,
-            SWP_SHOWWINDOW | SWP_FRAMECHANGED,
-        )
-        .map_err(|e| e.to_string())?;
-        let _ = BringWindowToTop(h);
-        let _ = SetForegroundWindow(h);
+    let mut flags = SWP_FRAMECHANGED;
+    if show {
+        flags |= SWP_SHOWWINDOW;
     }
+    if !activate {
+        flags |= SWP_NOACTIVATE;
+    }
+    unsafe {
+        // Position spanning the target desktop area strictly above Windows 11 Taskbar
+        SetWindowPos(h, HWND_TOPMOST, x, y, width, height, flags).map_err(|e| e.to_string())?;
+        if activate {
+            let _ = BringWindowToTop(h);
+            let _ = SetForegroundWindow(h);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn set_window_rect_physical_opts(
+    _window: &WebviewWindow,
+    _x: i32,
+    _y: i32,
+    _width: i32,
+    _height: i32,
+    _show: bool,
+    _activate: bool,
+) -> Result<(), String> {
     Ok(())
 }
 

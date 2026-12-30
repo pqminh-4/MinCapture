@@ -2,6 +2,10 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use uuid::Uuid;
 
+fn default_media_volume() -> f32 {
+    1.0
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SourceKind {
@@ -39,6 +43,10 @@ pub enum SourceKind {
     Media {
         file_path: String,
         looping: bool,
+        #[serde(default = "default_media_volume")]
+        volume: f32,
+        #[serde(default)]
+        muted: bool,
     },
 }
 
@@ -270,6 +278,9 @@ pub struct RtmpConfig {
     pub service: String, // "youtube" | "twitch" | "facebook" | "kick" | "custom"
     pub server_url: String,
     pub stream_key: String,
+    /// Set to true on sanitized UI projections so WebViews know a key exists without receiving it.
+    #[serde(default)]
+    pub has_stream_key: bool,
 }
 
 impl Default for RtmpConfig {
@@ -278,6 +289,7 @@ impl Default for RtmpConfig {
             service: "youtube".to_string(),
             server_url: "rtmp://a.rtmp.youtube.com/live2".to_string(),
             stream_key: String::new(),
+            has_stream_key: false,
         }
     }
 }
@@ -408,12 +420,12 @@ impl Default for BroadcastProject {
 
         let brb_scene = Scene {
             id: scene_cam_id.clone(),
-            name: "Obsidian Standby".to_string(),
+            name: "Studio Standby".to_string(),
             hotkey: Some("Ctrl+Alt+3".to_string()),
             sources: vec![
                 SceneSource {
                     id: Uuid::new_v4().to_string(),
-                    name: "Obsidian Aurora Backdrop".to_string(),
+                    name: "Studio Crimson Backdrop".to_string(),
                     kind: SourceKind::Color {
                         color_a: "#090B14".to_string(),
                         color_b: "#1E1638".to_string(),
@@ -495,7 +507,7 @@ impl Default for BroadcastProject {
         ];
 
         Self {
-            active_collection: "Obsidian Studio Default".to_string(),
+            active_collection: "MinCapture Studio Default".to_string(),
             canvas_width: 1920,
             canvas_height: 1080,
             fps: 60,
@@ -511,11 +523,55 @@ impl Default for BroadcastProject {
 }
 
 impl BroadcastProject {
+    /// Returns a clone safe to broadcast to WebViews: removes the plaintext `stream_key`
+    /// while preserving `has_stream_key` so the UI knows whether a key is configured.
+    pub fn sanitized_for_ui(&self) -> Self {
+        let mut copy = self.clone();
+        copy.output.rtmp.has_stream_key = !copy.output.rtmp.stream_key.trim().is_empty();
+        copy.output.rtmp.stream_key.clear();
+        copy
+    }
+
     pub fn load_or_default(path: &Path) -> Self {
         if let Ok(raw) = std::fs::read_to_string(path) {
-            if let Ok(parsed) = serde_json::from_str::<Self>(&raw) {
-                if !parsed.scenes.is_empty() {
+            match serde_json::from_str::<Self>(&raw) {
+                Ok(mut parsed) if !parsed.scenes.is_empty() => {
+                    let stored_key = parsed.output.rtmp.stream_key.clone();
+                    if !stored_key.is_empty() {
+                        match crate::platform::crypto::unprotect_secret(&stored_key) {
+                            Ok(plain) => {
+                                parsed.output.rtmp.stream_key = plain;
+                                parsed.output.rtmp.has_stream_key =
+                                    !parsed.output.rtmp.stream_key.trim().is_empty();
+                                // Migrate legacy plaintext key on disk to DPAPI immediately
+                                if !stored_key.starts_with("dpapi:v1:") {
+                                    let _ = parsed.save(path);
+                                }
+                            }
+                            Err(err) => {
+                                tracing::warn!(
+                                    "Failed decrypting stored RTMP stream key ({err}); clearing key"
+                                );
+                                parsed.output.rtmp.stream_key.clear();
+                                parsed.output.rtmp.has_stream_key = false;
+                            }
+                        }
+                    } else {
+                        parsed.output.rtmp.has_stream_key = false;
+                    }
                     return parsed;
+                }
+                Ok(_) => {
+                    tracing::warn!("broadcast_project.json had empty scenes; backing up before restoring defaults");
+                    let backup = path.with_extension("json.corrupt.bak");
+                    let _ = std::fs::copy(path, &backup);
+                }
+                Err(err) => {
+                    tracing::warn!(
+                        "Corrupted broadcast_project.json ({err}); backing up before restoring defaults"
+                    );
+                    let backup = path.with_extension("json.corrupt.bak");
+                    let _ = std::fs::copy(path, &backup);
                 }
             }
         }
@@ -525,15 +581,14 @@ impl BroadcastProject {
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, &json).map_err(|e| e.to_string())?;
-        if std::fs::rename(&tmp, path).is_err() {
-            // Windows std::fs::rename does not overwrite an existing destination file
-            std::fs::copy(&tmp, path).map_err(|e| e.to_string())?;
-            let _ = std::fs::remove_file(&tmp);
+        let mut to_store = self.clone();
+        to_store.output.rtmp.has_stream_key = !to_store.output.rtmp.stream_key.trim().is_empty();
+        if !to_store.output.rtmp.stream_key.is_empty() {
+            to_store.output.rtmp.stream_key =
+                crate::platform::crypto::protect_secret(&to_store.output.rtmp.stream_key)?;
         }
-        Ok(())
+        let json = serde_json::to_string_pretty(&to_store).map_err(|e| e.to_string())?;
+        crate::storage::atomic_fs::write_file_atomic(path, json.as_bytes())
     }
 }
 
@@ -564,6 +619,10 @@ pub struct BroadcastRuntimeStatus {
     pub recording: bool,
     pub paused: bool,
     pub streaming: bool,
+    #[serde(default)]
+    pub stream_reconnecting: bool,
+    #[serde(default)]
+    pub stream_reconnect_attempt: u32,
     pub replay_buffer_active: bool,
     pub virtual_cam_active: bool,
     pub virtual_cam_clients: u32,
@@ -618,5 +677,39 @@ mod tests {
         let parsed: BroadcastProject = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(proj, parsed);
         assert!(parse_hex_rgb("#8B5CF6")[0] > 0.5);
+    }
+
+    #[test]
+    fn broadcast_project_encrypts_stream_key_and_backs_up_corrupt_json() {
+        let dir = std::env::temp_dir().join(format!("mincapture_proj_sec_{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("broadcast_project.json");
+
+        let mut proj = BroadcastProject::default();
+        proj.output.rtmp.stream_key = "sk_live_secret_12345".to_string();
+        proj.save(&path).expect("save atomic");
+
+        let raw_on_disk = std::fs::read_to_string(&path).unwrap();
+        #[cfg(target_os = "windows")]
+        {
+            assert!(!raw_on_disk.contains("sk_live_secret_12345"));
+            assert!(raw_on_disk.contains("dpapi:v1:"));
+        }
+
+        let sanitized = proj.sanitized_for_ui();
+        assert!(sanitized.output.rtmp.stream_key.is_empty());
+        assert!(sanitized.output.rtmp.has_stream_key);
+
+        let loaded = BroadcastProject::load_or_default(&path);
+        assert_eq!(loaded.output.rtmp.stream_key, "sk_live_secret_12345");
+        assert!(loaded.output.rtmp.has_stream_key);
+
+        // Corrupt JSON triggers .corrupt.bak preservation
+        std::fs::write(&path, "{ broken json ").unwrap();
+        let recovered = BroadcastProject::load_or_default(&path);
+        assert!(!recovered.scenes.is_empty());
+        assert!(path.with_extension("json.corrupt.bak").exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -85,6 +85,7 @@ export function LiquidSlider({
   min,
   max,
   step = 1,
+  onStart,
   onChange,
   onCommit,
   disabled = false,
@@ -98,6 +99,7 @@ export function LiquidSlider({
   min: number;
   max: number;
   step?: number;
+  onStart?: () => void;
   onChange: (next: number) => void;
   onCommit?: (finalVal: number) => void;
   disabled?: boolean;
@@ -184,7 +186,21 @@ export function LiquidSlider({
         value={value}
         disabled={disabled}
         onPointerDown={() => {
-          draggingRef.current = true;
+          if (!draggingRef.current) {
+            draggingRef.current = true;
+            onStart?.();
+          }
+        }}
+        onKeyDown={(e) => {
+          if (
+            !e.repeat &&
+            onStart &&
+            ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(
+              e.key
+            )
+          ) {
+            onStart();
+          }
         }}
         onChange={(e) => {
           const v = Number(e.target.value);
@@ -559,30 +575,43 @@ export function SegmentedVuMeter({
 }
 
 /**
- * Interactive Liquid Glass Card with Cursor-Tracking Specular Spotlight
+ * Interactive Liquid Glass Card (Keyboard-Accessible, Zero Layout-Thrashing Mouse Handlers)
  */
 export function SpotlightCard({
   children,
   className = "",
   hero = false,
   onClick,
+  ariaLabel,
 }: {
   children: React.ReactNode;
   className?: string;
   hero?: boolean;
   onClick?: () => void;
+  ariaLabel?: string;
 }) {
-  const handleMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty("--mx", `${e.clientX - rect.left}px`);
-    e.currentTarget.style.setProperty("--my", `${e.clientY - rect.top}px`);
-  };
-
+  const interactive = Boolean(onClick);
   return (
     <div
-      onMouseMove={handleMove}
+      role={interactive ? "button" : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      aria-label={ariaLabel}
       onClick={onClick}
-      className={`${hero ? "liquid-card-hero" : "liquid-card"} rounded-2xl ${className}`}
+      onKeyDown={
+        interactive
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick?.();
+              }
+            }
+          : undefined
+      }
+      className={`${hero ? "liquid-card-hero" : "liquid-card"} rounded-2xl ${
+        interactive
+          ? "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/60"
+          : ""
+      } ${className}`}
     >
       {children}
     </div>

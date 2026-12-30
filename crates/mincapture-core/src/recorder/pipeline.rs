@@ -148,6 +148,7 @@ struct ActiveRecordingSession {
     current_child: Option<Child>,
     current_audio: Option<AudioMixerHandle>,
     child_exited: Arc<AtomicBool>,
+    stopping_expected: Arc<AtomicBool>,
     stderr_tail: Arc<Mutex<Vec<String>>>,
     segment_started_at: Option<Instant>,
     accumulated_ms: u64,
@@ -269,6 +270,7 @@ impl RecorderController {
             current_child: None,
             current_audio: None,
             child_exited: Arc::new(AtomicBool::new(false)),
+            stopping_expected: Arc::new(AtomicBool::new(false)),
             stderr_tail: Arc::new(Mutex::new(Vec::new())),
             segment_started_at: None,
             accumulated_ms: 0,
@@ -500,16 +502,31 @@ impl RecorderController {
         let mut child = cmd
             .spawn()
             .map_err(|e| format!("Failed launching FFmpeg recorder: {e}"))?;
+        crate::platform::job_object::assign_child_to_kill_job(&child);
 
         sess.child_exited = Arc::new(AtomicBool::new(false));
+        sess.stopping_expected = Arc::new(AtomicBool::new(false));
         if let Ok(mut tail) = sess.stderr_tail.lock() {
             tail.clear();
         }
         // Always drain stderr on a dedicated thread so Windows' 4KB pipe buffer NEVER deadlocks FFmpeg!
-        // When FFmpeg exits unexpectedly, stderr reaches EOF and sets `child_exited` for watchdog visibility.
+        // When FFmpeg exits unexpectedly, stderr reaches EOF and notifies the HUD & Main window immediately.
         if let Some(stderr) = child.stderr.take() {
             let tail = sess.stderr_tail.clone();
             let exited_flag = sess.child_exited.clone();
+            let expected_stop = sess.stopping_expected.clone();
+            let sink_watch = sink.clone();
+            let err_state_template = RecordingStatePayload {
+                status: "error".to_string(),
+                elapsed_ms: sess.accumulated_ms,
+                encoder: sess.encoder.clone(),
+                fps: sess.fps,
+                mic_muted: sess.mic_muted.load(Ordering::Relaxed),
+                system_muted: sess.system_muted.load(Ordering::Relaxed),
+                width: sess.width,
+                height: sess.height,
+            };
+            let started_at_watch = Instant::now();
             std::thread::spawn(move || {
                 let reader = BufReader::new(stderr);
                 for line in reader.lines().map_while(Result::ok) {
@@ -524,12 +541,38 @@ impl RecorderController {
                     }
                 }
                 exited_flag.store(true, Ordering::Release);
+                if !expected_stop.load(Ordering::Acquire) {
+                    let mut payload = err_state_template;
+                    payload.elapsed_ms = payload
+                        .elapsed_ms
+                        .saturating_add(started_at_watch.elapsed().as_millis() as u64);
+                    let detail = tail
+                        .lock()
+                        .map(|g| {
+                            g.iter()
+                                .rev()
+                                .take(3)
+                                .rev()
+                                .cloned()
+                                .collect::<Vec<_>>()
+                                .join(" | ")
+                        })
+                        .unwrap_or_default();
+                    let msg = if detail.is_empty() {
+                        "Quick Recorder FFmpeg stopped unexpectedly.".to_string()
+                    } else {
+                        format!("Quick Recorder FFmpeg stopped unexpectedly: {detail}")
+                    };
+                    emit_event(&sink_watch, "mincapture://recorder-state", &payload);
+                    emit_event(&sink_watch, "mincapture://capture-error", &msg);
+                }
             });
         }
 
         // Brief startup health check (~180ms) catches immediate ddagrab/encoder initialization errors
         std::thread::sleep(Duration::from_millis(180));
         if let Ok(Some(status)) = child.try_wait() {
+            sess.stopping_expected.store(true, Ordering::SeqCst);
             if let Some(ah) = audio_handle {
                 ah.stop();
             }
@@ -579,6 +622,7 @@ impl RecorderController {
     }
 
     fn stop_active_segment(sess: &mut ActiveRecordingSession) {
+        sess.stopping_expected.store(true, Ordering::SeqCst);
         if let Some(started) = sess.segment_started_at.take() {
             sess.accumulated_ms += started.elapsed().as_millis() as u64;
         }
@@ -663,10 +707,23 @@ impl RecorderController {
     }
 
     /// Force-terminates any active recording cleanly on app exit so no orphan FFmpeg process remains.
+    /// CRITICAL: Preserves `temp_dir` if any valid `.mkv` segments were already written so sudden
+    /// app termination never destroys recorded footage.
     pub fn force_stop(&mut self) {
         if let Some(mut sess) = self.session.take() {
             Self::stop_active_segment(&mut sess);
-            let _ = std::fs::remove_dir_all(&sess.temp_dir);
+            let has_valid_segments = sess
+                .segments
+                .iter()
+                .any(|p| std::fs::metadata(p).map(|m| m.len() > 256).unwrap_or(false));
+            if has_valid_segments {
+                tracing::warn!(
+                    "Preserving unfinished quick-recording .mkv segments on shutdown at: {}",
+                    sess.temp_dir.display()
+                );
+            } else {
+                let _ = std::fs::remove_dir_all(&sess.temp_dir);
+            }
         }
     }
 

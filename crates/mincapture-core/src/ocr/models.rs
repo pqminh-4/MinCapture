@@ -232,8 +232,15 @@ pub fn load_dictionary(path: &Path) -> Result<Vec<String>, String> {
     Ok(dict)
 }
 
-async fn download_bytes(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, String> {
-    let resp = client
+async fn download_bytes_with_progress(
+    client: &reqwest::Client,
+    url: &str,
+    sink: Option<&crate::events::EventSink>,
+    label: &str,
+    pct_start: f32,
+    pct_span: f32,
+) -> Result<Vec<u8>, String> {
+    let mut resp = client
         .get(url)
         .send()
         .await
@@ -241,11 +248,47 @@ async fn download_bytes(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, 
     if !resp.status().is_success() {
         return Err(format!("HTTP {} downloading {url}", resp.status()));
     }
-    let bytes = resp
-        .bytes()
+    let total = resp.content_length().unwrap_or(0);
+    let mut out = Vec::with_capacity(total.min(16 * 1024 * 1024) as usize);
+    let mut last_pct = -1i32;
+
+    while let Some(chunk) = resp
+        .chunk()
         .await
-        .map_err(|e| format!("Failed reading response body from {url}: {e}"))?;
-    Ok(bytes.to_vec())
+        .map_err(|e| format!("Failed reading response body from {url}: {e}"))?
+    {
+        out.extend_from_slice(&chunk);
+        if let Some(s) = sink {
+            let frac = if total > 0 {
+                (out.len() as f32 / total as f32).clamp(0.0, 1.0)
+            } else {
+                0.5
+            };
+            let pct = (pct_start + frac * pct_span).clamp(0.0, 99.0);
+            let pct_i = pct as i32;
+            if pct_i != last_pct {
+                last_pct = pct_i;
+                let mb = out.len() as f64 / (1024.0 * 1024.0);
+                let msg = if total > 0 {
+                    let tot_mb = total as f64 / (1024.0 * 1024.0);
+                    format!("{label} ({mb:.1} / {tot_mb:.1} MB)")
+                } else {
+                    format!("{label} ({mb:.1} MB)")
+                };
+                crate::events::emit_event(
+                    s,
+                    "mincapture://component-progress",
+                    &crate::platform::diagnostics::ComponentProgressEvent {
+                        component: "ocr".to_string(),
+                        stage: "downloading".to_string(),
+                        percent: pct,
+                        message: msg,
+                    },
+                );
+            }
+        }
+    }
+    Ok(out)
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -313,45 +356,110 @@ fn write_manifest(
 }
 
 /// Downloads official PP-OCRv5 Mobile Detection + Latin/Vietnamese Recognition ONNX models
-/// (~12.9 MB total) from pinned commit revisions with SHA-256 verification.
+/// (~12.9 MB total) from pinned commit revisions with SHA-256 verification and optional progress events.
 pub async fn download_default_models(models_dir: &Path) -> Result<OcrModelStatus, String> {
+    download_default_models_with_progress(models_dir, None).await
+}
+
+pub async fn download_default_models_with_progress(
+    models_dir: &Path,
+    sink: Option<&crate::events::EventSink>,
+) -> Result<OcrModelStatus, String> {
     std::fs::create_dir_all(models_dir).map_err(|e| e.to_string())?;
+
+    let emit_prog = |stage: &str, percent: f32, msg: &str| {
+        if let Some(s) = sink {
+            crate::events::emit_event(
+                s,
+                "mincapture://component-progress",
+                &crate::platform::diagnostics::ComponentProgressEvent {
+                    component: "ocr".to_string(),
+                    stage: stage.to_string(),
+                    percent,
+                    message: msg.to_string(),
+                },
+            );
+        }
+    };
+
+    emit_prog("downloading", 2.0, "Downloading PP-OCRv5 Detector...");
 
     let client = reqwest::Client::builder()
         .user_agent(format!("MinCapture/{}", env!("CARGO_PKG_VERSION")))
         .timeout(std::time::Duration::from_secs(180))
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| {
+            let m = e.to_string();
+            emit_prog("error", 0.0, &m);
+            m
+        })?;
 
-    let det_bytes = download_bytes(&client, DET_MODEL_URL).await?;
+    let det_bytes = download_bytes_with_progress(
+        &client,
+        DET_MODEL_URL,
+        sink,
+        "Downloading PP-OCRv5 Detector",
+        2.0,
+        36.0,
+    )
+    .await
+    .inspect_err(|m| emit_prog("error", 0.0, m))?;
     let det_hash = sha256_hex(&det_bytes);
     if !det_hash.eq_ignore_ascii_case(DET_MODEL_SHA256) {
-        return Err(format!(
+        let m = format!(
             "SHA-256 verification failed for PP-OCRv5 det model (expected {DET_MODEL_SHA256}, got {det_hash})"
-        ));
+        );
+        emit_prog("error", 0.0, &m);
+        return Err(m);
     }
 
-    let rec_bytes = download_bytes(&client, REC_MODEL_URL).await?;
+    let rec_bytes = download_bytes_with_progress(
+        &client,
+        REC_MODEL_URL,
+        sink,
+        "Downloading PP-OCRv5 Recognizer",
+        38.0,
+        48.0,
+    )
+    .await
+    .inspect_err(|m| emit_prog("error", 0.0, m))?;
     let rec_hash = sha256_hex(&rec_bytes);
     if !rec_hash.eq_ignore_ascii_case(REC_MODEL_SHA256) {
-        return Err(format!(
+        let m = format!(
             "SHA-256 verification failed for PP-OCRv5 rec model (expected {REC_MODEL_SHA256}, got {rec_hash})"
-        ));
+        );
+        emit_prog("error", 0.0, &m);
+        return Err(m);
     }
 
-    let yml_bytes = download_bytes(&client, REC_YML_URL).await?;
+    let yml_bytes = download_bytes_with_progress(
+        &client,
+        REC_YML_URL,
+        sink,
+        "Downloading character dictionary",
+        86.0,
+        6.0,
+    )
+    .await
+    .inspect_err(|m| emit_prog("error", 0.0, m))?;
     let yml_hash = sha256_hex(&yml_bytes);
     if !yml_hash.eq_ignore_ascii_case(REC_YML_SHA256) {
-        return Err(format!(
+        let m = format!(
             "SHA-256 verification failed for PP-OCRv5 dictionary YAML (expected {REC_YML_SHA256}, got {yml_hash})"
-        ));
+        );
+        emit_prog("error", 0.0, &m);
+        return Err(m);
     }
+
+    emit_prog("verifying", 94.0, "Installing verified PP-OCRv5 models...");
 
     let yml_text = String::from_utf8(yml_bytes)
         .map_err(|e| format!("Invalid UTF-8 in inference.yml: {e}"))?;
     let dict_entries = parse_dictionary_content(&yml_text);
     if dict_entries.len() < 50 {
-        return Err("Downloaded character dictionary appears invalid".to_string());
+        let m = "Downloaded character dictionary appears invalid".to_string();
+        emit_prog("error", 0.0, &m);
+        return Err(m);
     }
     let dict_joined = dict_entries.join("\n");
 
@@ -371,6 +479,7 @@ pub async fn download_default_models(models_dir: &Path) -> Result<OcrModelStatus
         "huggingface-pinned",
     )?;
 
+    emit_prog("done", 100.0, "PP-OCRv5 ONNX models installed and verified.");
     Ok(inspect_model_status(models_dir))
 }
 

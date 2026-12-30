@@ -80,3 +80,4 @@ jobs:
             exit 1
           }
           Write-Host "Decoupling audit passed (0 matches)."
+          exit 0

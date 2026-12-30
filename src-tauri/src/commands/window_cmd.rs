@@ -30,20 +30,30 @@ pub fn save_settings(
     let hide_hud = new_settings.recorder.hide_hud_from_capture;
     let launch_at_startup = new_settings.launch_at_startup;
 
+    let prev_launch_at_startup = state
+        .settings
+        .read()
+        .map(|s| s.launch_at_startup)
+        .unwrap_or(false);
+
+    // Apply OS Autostart registry toggle BEFORE committing settings so failures never silently lie
+    if launch_at_startup != prev_launch_at_startup {
+        let autolaunch = app.autolaunch();
+        let res = if launch_at_startup {
+            autolaunch.enable()
+        } else {
+            autolaunch.disable()
+        };
+        if let Err(err) = res {
+            tracing::warn!("Failed updating launch_at_startup: {err}");
+            return Err(format!("Failed updating Windows startup setting: {err}"));
+        }
+    }
+
     {
         let mut guard = state.settings.write().map_err(|e| e.to_string())?;
         *guard = new_settings.clone();
         guard.save(&state.settings_path())?;
-    }
-
-    // Apply OS Autostart registry toggle (Windows Run key via tauri-plugin-autostart)
-    let autolaunch = app.autolaunch();
-    if launch_at_startup {
-        if let Err(err) = autolaunch.enable() {
-            tracing::warn!("Failed enabling launch_at_startup: {err}");
-        }
-    } else if let Err(err) = autolaunch.disable() {
-        tracing::warn!("Failed disabling launch_at_startup: {err}");
     }
 
     // Re-apply glass opacity & theme tint to main, broadcast, recorder-hud, and all open pin windows
@@ -279,4 +289,19 @@ pub fn set_window_click_through(
             .map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+#[tauri::command]
+pub fn force_exit_app(app: AppHandle, state: State<'_, AppState>) {
+    state.shutdown_all();
+    app.exit(0);
+}
+
+#[tauri::command]
+pub fn get_startup_hotkey_warnings(state: State<'_, AppState>) -> Vec<String> {
+    state
+        .startup_hotkey_warnings
+        .write()
+        .map(|mut g| std::mem::take(&mut *g))
+        .unwrap_or_default()
 }

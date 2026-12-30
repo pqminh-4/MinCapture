@@ -77,21 +77,15 @@ fn load_system_font_bytes(bold: bool) -> Option<&'static [u8]> {
         &REGULAR_FONT_CACHE
     };
     cell.get_or_init(|| {
+        let sys_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string());
+        let fonts_dir = std::path::PathBuf::from(sys_root).join("Fonts");
         let candidates: &[&str] = if bold {
-            &[
-                r"C:\Windows\Fonts\segoeuib.ttf",
-                r"C:\Windows\Fonts\arialbd.ttf",
-                r"C:\Windows\Fonts\segoeui.ttf",
-            ]
+            &["segoeuib.ttf", "arialbd.ttf", "segoeui.ttf"]
         } else {
-            &[
-                r"C:\Windows\Fonts\segoeui.ttf",
-                r"C:\Windows\Fonts\arial.ttf",
-                r"C:\Windows\Fonts\consola.ttf",
-            ]
+            &["segoeui.ttf", "arial.ttf", "consola.ttf"]
         };
-        for p in candidates {
-            if let Ok(bytes) = std::fs::read(p) {
+        for file in candidates {
+            if let Ok(bytes) = std::fs::read(fonts_dir.join(file)) {
                 return Some(bytes);
             }
         }
@@ -248,6 +242,49 @@ pub fn render_text_rgba(
     Some((w, h, rgba))
 }
 
+/// Validates that a media source path is a real local media file (rejecting FFmpeg protocol URIs
+/// like `http://`, `concat:`, `subfile:`, `crypto:`, etc. to prevent SSRF / file-disclosure abuse).
+pub fn validate_local_media_file(raw_path: &str) -> Result<std::path::PathBuf, String> {
+    let trimmed = raw_path.trim();
+    if trimmed.is_empty() {
+        return Err("Media source path is empty".to_string());
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    for forbidden in [
+        "://", "concat:", "subfile", "crypto:", "data:", "pipe:", "fd:", "file:", "tcp:", "udp:",
+        "rtp:", "rtmp:", "rtsp:", "http:", "https:",
+    ] {
+        if lower.contains(forbidden) {
+            return Err(format!("Unsupported URI/protocol in media source path: {forbidden}"));
+        }
+    }
+    // Reject any colon except a single Windows drive letter prefix like `C:\...`
+    let colon_positions: Vec<usize> = trimmed.match_indices(':').map(|(i, _)| i).collect();
+    if colon_positions.len() > 1
+        || (colon_positions.len() == 1
+            && !(colon_positions[0] == 1 && trimmed.as_bytes()[0].is_ascii_alphabetic()))
+    {
+        return Err("Invalid colon/protocol syntax in media source path".to_string());
+    }
+    let path = Path::new(trimmed);
+    if !path.is_file() {
+        return Err(format!("Media file does not exist: {trimmed}"));
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    if !matches!(
+        ext.as_str(),
+        "mp4" | "mkv" | "webm" | "mov" | "avi" | "m4v" | "gif" | "mp3" | "wav" | "m4a" | "ogg"
+            | "flac"
+    ) {
+        return Err(format!("Unsupported media file extension: .{ext}"));
+    }
+    Ok(path.to_path_buf())
+}
+
 /// Streams a video or animated GIF media source into a live `FrameSlot` via FFmpeg raw RGBA pipe
 /// (with `format=rgba` transparent padding and a kill watchdog), and simultaneously extracts any
 /// embedded audio track into `BroadcastAudioEngine`'s media ring buffer.
@@ -258,7 +295,14 @@ pub fn spawn_media_capture(
     audio_ring: Option<Arc<Mutex<VecDeque<f32>>>>,
     stop_flag: Arc<AtomicBool>,
 ) {
-    let audio_path = file_path.clone();
+    let safe_path = match validate_local_media_file(&file_path) {
+        Ok(p) => p.to_string_lossy().to_string(),
+        Err(err) => {
+            tracing::warn!("Rejected broadcast media source: {err}");
+            return;
+        }
+    };
+    let audio_path = safe_path.clone();
     let audio_stop = stop_flag.clone();
 
     // 1. Companion audio decoder thread for MP4/WebM/MKV/MOV media sources (skips silent GIFs)
@@ -273,8 +317,13 @@ pub fn spawn_media_capture(
                 let Some(ffmpeg) = resolve_ffmpeg_binary() else {
                     return;
                 };
-                let mut args: Vec<String> =
-                    vec!["-hide_banner".into(), "-loglevel".into(), "error".into()];
+                let mut args: Vec<String> = vec![
+                    "-hide_banner".into(),
+                    "-loglevel".into(),
+                    "error".into(),
+                    "-protocol_whitelist".into(),
+                    "file".into(),
+                ];
                 if looping {
                     args.extend(["-stream_loop".into(), "-1".into()]);
                 }
@@ -303,6 +352,7 @@ pub fn spawn_media_capture(
                 let Ok(mut child) = cmd.spawn() else {
                     return;
                 };
+                crate::platform::job_object::assign_child_to_kill_job(&child);
                 let Some(mut stdout) = child.stdout.take() else {
                     let _ = child.kill();
                     let _ = child.wait();
@@ -363,14 +413,20 @@ pub fn spawn_media_capture(
         let target_w = 1280u32;
         let target_h = 720u32;
 
-        let mut args: Vec<String> = vec!["-hide_banner".into(), "-loglevel".into(), "error".into()];
+        let mut args: Vec<String> = vec![
+            "-hide_banner".into(),
+            "-loglevel".into(),
+            "error".into(),
+            "-protocol_whitelist".into(),
+            "file".into(),
+        ];
         if looping {
             args.extend(["-stream_loop".into(), "-1".into()]);
         }
         args.extend([
             "-re".into(),
             "-i".into(),
-            file_path,
+            safe_path,
             "-vf".into(),
             format!(
                 "format=rgba,scale={target_w}:{target_h}:force_original_aspect_ratio=decrease,pad={target_w}:{target_h}:(ow-iw)/2:(oh-ih)/2:color=0x00000000"
@@ -395,6 +451,7 @@ pub fn spawn_media_capture(
         let Ok(mut child) = cmd.spawn() else {
             return;
         };
+        crate::platform::job_object::assign_child_to_kill_job(&child);
         let Some(mut stdout) = child.stdout.take() else {
             let _ = child.kill();
             let _ = child.wait();
@@ -440,4 +497,22 @@ pub fn spawn_media_capture(
         }
         let _ = watchdog.join();
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn media_source_rejects_ffmpeg_protocol_uris_and_missing_files() {
+        assert!(validate_local_media_file("http://evil.example/a.mp4").is_err());
+        assert!(validate_local_media_file("concat:a.mp4|b.mp4").is_err());
+        assert!(validate_local_media_file("subfile,,start,0,end,10,,:secret.txt").is_err());
+        assert!(validate_local_media_file("C:\\nonexistent\\video.mp4").is_err());
+
+        let tmp = std::env::temp_dir().join(format!("mc_media_{}.mp4", uuid::Uuid::new_v4()));
+        std::fs::write(&tmp, b"stub").unwrap();
+        assert!(validate_local_media_file(&tmp.to_string_lossy()).is_ok());
+        let _ = std::fs::remove_file(&tmp);
+    }
 }

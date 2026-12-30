@@ -44,20 +44,20 @@ cargo test --workspace
 
 # 3. Chạy phát triển hoặc đóng gói bộ cài Windows (NSIS + MSI)
 pnpm tauri dev
-pnpm tauri build --bundles nsis,msi
+pnpm tauri build --bundles "nsis,msi"
 ```
 
 ## Tự động cập nhật (Ed25519) & Phát hành
 
-MinCapture sử dụng `tauri-plugin-updater` đối chiếu manifest `latest.json` trên GitHub Releases với xác thực chữ ký **Ed25519 (Minisign)** trước khi khởi chạy bộ cài NSIS (`perMachine`, tự động đăng ký `mincapture-vcam64.dll`).
+MinCapture sử dụng `tauri-plugin-updater` đối chiếu manifest `latest.json` trên GitHub Releases với xác thực chữ ký **Ed25519 (Minisign)** trước khi khởi chạy bộ cài NSIS (`perMachine`, tự động đăng ký `mincapture-vcam64.dll`). Bản `.msi` (WiX Custom Action) và bản Portable `.zip` (`portable.flag`) cũng được đóng gói tự động trên GitHub Actions.
 
 ```powershell
 # 1. Đồng bộ số phiên bản trên toàn bộ workspace
-powershell -ExecutionPolicy Bypass -File ./scripts/bump-version.ps1 0.5.0
+powershell -ExecutionPolicy Bypass -File ./scripts/bump-version.ps1 0.6.0
 
 # 2. Commit & đẩy tag để kích hoạt GitHub Actions (.github/workflows/release.yml)
 git add Cargo.toml Cargo.lock package.json src-tauri/tauri.conf.json src/stores/useAppStore.ts src/lib/tauri-runtime.ts
-git commit -m "chore(release): bump version to v0.5.0"
-git tag -a v0.5.0 -m "MinCapture v0.5.0"
-git push origin main v0.5.0
+git commit -m "chore(release): bump version to v0.6.0"
+git tag -a v0.6.0 -m "MinCapture v0.6.0"
+git push origin main v0.6.0
 ```

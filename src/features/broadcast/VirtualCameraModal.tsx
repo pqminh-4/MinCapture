@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { GlassButton } from "../../components/obsidian/GlassPrimitives";
+import { ModalShell } from "../../components/obsidian/ModalShell";
 import {
   LiquidSegmented,
   LiquidSelect,
@@ -94,14 +95,10 @@ export function VirtualCameraModal({
   const registered = Boolean(driver?.registered);
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-md p-6"
+    <ModalShell
+      onClose={onClose}
+      panelClassName="obsidian-elevated w-full max-w-lg rounded-2xl p-5 space-y-4"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="obsidian-elevated w-full max-w-lg rounded-2xl p-5 space-y-4"
-      >
         {/* Header */}
         <div className="flex items-start justify-between border-b border-white/[0.08] pb-3">
           <div className="flex items-center gap-2.5">
@@ -302,7 +299,6 @@ export function VirtualCameraModal({
               : t("broadcast.startVirtualCam")}
           </GlassButton>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }

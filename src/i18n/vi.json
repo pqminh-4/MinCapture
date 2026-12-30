@@ -10,7 +10,7 @@
   },
   "app": {
     "name": "MinCapture",
-    "tagline": "Obsidian Capture & Local OCR Studio",
+    "tagline": "Studio Crimson Capture & Local OCR",
     "ready": "Sẵn sàng",
     "trayHint": "Thu gọn xuống khay hệ thống"
   },
@@ -45,9 +45,12 @@
       "color": "Lấy mã màu",
       "colorDesc": "Soi pixel 8x & copy HEX / RGB / HSL / OKLCH",
       "record": "Quay màn hình",
-      "recordDesc": "60 FPS GPU (NVENC/QSV/AMF), âm hệ thống + Micro + Webcam"
+      "recordDesc": "60 FPS GPU (NVENC/QSV/AMF), âm hệ thống + Micro + Webcam",
+      "repeatRegion": "Chụp lại vùng cuối",
+      "repeatRegionDesc": "Chụp nhanh chính xác tọa độ vùng chọn gần nhất"
     },
     "delayLabel": "Hẹn giờ",
+    "countdownHint": "Đang đếm ngược chụp • Nhấn Esc để hủy",
     "delayNone": "Tức thì",
     "delaySeconds": "{{count}} giây",
     "broadcastTitle": "Phòng Quay Broadcast",
@@ -80,6 +83,7 @@
     "scanningOcr": "Đang quét OCR cục bộ...",
     "noTextFound": "Không phát hiện chữ trong vùng đã chọn.",
     "scrollMinSize": "Vui lòng chọn khung cuộn có kích thước tối thiểu 48×48px.",
+    "scrollProgressHint": "Đang chụp cuộn • Nhấn Esc để dừng & ghép ngay",
     "result": "Kết quả",
     "copyAndClose": "Sao chép & Đóng",
     "copy": "Sao chép",
@@ -100,7 +104,7 @@
   },
   "studio": {
     "emptyTitle": "Chưa chọn ảnh hoặc video để chỉnh sửa",
-    "emptyDesc": "Chụp màn hình mới hoặc chọn một mục từ Thư viện để mở trình chú thích Obsidian Studio.",
+    "emptyDesc": "Chụp màn hình mới hoặc chọn một mục từ Thư viện để mở trình chú thích MinCapture Studio.",
     "openLibrary": "Mở Thư viện",
     "loadError": "Không thể tải tệp ảnh này (tệp có thể đã bị di chuyển hoặc xóa khỏi ổ đĩa).",
     "editFrame": "Chú thích khung tĩnh",
@@ -146,10 +150,12 @@
       "redo": "Làm lại",
       "copyImage": "Sao chép ảnh",
       "overwriteSave": "Lưu đè lên tệp gốc",
+      "saveAs": "Lưu thành...",
       "exportImage": "Xuất bản sao",
       "pinImage": "Ghim lên màn hình",
       "clearAnnotations": "Xóa chú thích"
     },
+    "dropHint": "Thả tệp ảnh (.png, .jpg, .webp) để mở trong Studio",
     "trimmer": {
       "title": "Cắt nhanh & Xuất Video / GIF",
       "playTrim": "Phát đoạn cắt",
@@ -196,6 +202,7 @@
     "recording": "ĐANG QUAY",
     "paused": "TẠM DỪNG",
     "finalizing": "ĐANG LƯU...",
+    "error": "LỖI QUAY",
     "pause": "Tạm dừng",
     "resume": "Tiếp tục",
     "stop": "Dừng & Lưu",
@@ -232,6 +239,9 @@
     "themeSystem": "Theo hệ thống",
     "accentTheme": "Tông màu nhấn Studio",
     "saveSuccess": "Đã lưu cài đặt thành công",
+    "hotkeyRecordDesc": "Bấm vào ô phím tắt rồi nhấn tổ hợp phím mới (Backspace để xóa, Esc để hủy).",
+    "hotkeyRecordHint": "Nhấn tổ hợp phím...",
+    "resetHotkeys": "Khôi phục mặc định",
     "ocrModels": {
       "title": "Quản lý Model ONNX Cục bộ (100% Offline)",
       "desc": "Tải 1 lần duy nhất bộ model PP-OCRv5 ONNX (~12.9 MB, xác thực SHA-256) hỗ trợ Tiếng Việt có dấu + Tiếng Anh + Code vào máy, sau đó hoạt động hoàn toàn không cần Internet.",
@@ -239,6 +249,7 @@
       "statusMissing": "Chưa tải xuống",
       "downloadBtn": "Tải bộ Model Tiếng Việt + Anh",
       "downloading": "Đang tải model...",
+      "readyToast": "Đã cài đặt xong bộ model PP-OCRv5 ONNX cục bộ!",
       "engineLabel": "Bộ máy nhận diện OCR",
       "langLabel": "Gói ngôn ngữ ưu tiên",
       "winrtFallback": "Windows OCR gốc (WinRT)",
@@ -319,6 +330,11 @@
     "stats": "Thông số trực tiếp",
     "startStream": "Bắt đầu Livestream",
     "stopStream": "Dừng Livestream",
+    "reconnecting": "Đang kết nối lại RTMP (lần {{attempt}}/5)...",
+    "moveUp": "Đưa lớp lên trên",
+    "moveDown": "Đưa lớp xuống dưới",
+    "muteMedia": "Tắt tiếng Media",
+    "unmuteMedia": "Bật tiếng Media",
     "startRecord": "Bắt đầu Ghi hình",
     "stopRecord": "Dừng Ghi hình",
     "pauseRecord": "Tạm dừng",
@@ -346,7 +362,7 @@
     "advancedAudio": "Thuộc tính âm thanh & Đa Track",
     "chromaKey": "Xóa phông xanh (Chroma Key)",
     "colorCorrection": "Chỉnh màu & Độ mờ",
-    "obsidianFrame": "Bo góc, Xoay & Viền kính mờ Obsidian",
+    "obsidianFrame": "Bo góc, Xoay & Viền kính mờ Studio",
     "canvasLockedNotice": "Không thể đổi độ phân giải hoặc FPS khi đang Ghi hình, Livestream hoặc bật Replay Buffer.",
     "missingStreamKey": "Vui lòng nhập RTMP Stream Key trước khi phát sóng.",
     "replayDesc": "Replay Buffer liên tục ghi vòng tròn bằng GPU encoder (~2% CPU). Bất kỳ lúc nào có khoảnh khắc đáng nhớ, nhấn phím tắt hoặc bấm Lưu clip Replay để lưu tức thì thành tệp MP4.",
@@ -372,7 +388,29 @@
     "virtualCamFps": "Tần số khung hình",
     "virtualCamMirror": "Lật gương",
     "virtualCamClients": "ứng dụng kết nối",
-    "virtualCamTip": "Mở Zoom, Google Meet, Microsoft Teams hoặc Discord và chọn camera \"MinCapture Virtual Camera\". Khi tắt, ứng dụng tự hiển thị màn hình chờ Obsidian sắc nét."
+    "virtualCamTip": "Mở Zoom, Google Meet, Microsoft Teams hoặc Discord và chọn camera \"MinCapture Virtual Camera\". Khi tắt, ứng dụng tự hiển thị màn hình chờ Studio sắc nét.",
+    "initializingGpu": "Đang khởi tạo bộ tổng hợp GPU DirectX 12...",
+    "modals": {
+      "tabDisplay": "Chụp màn hình (Display)",
+      "tabWindow": "Cửa sổ ứng dụng (WGC)",
+      "tabWebcam": "Webcam / Camera",
+      "tabImage": "Hình ảnh / Logo",
+      "tabText": "Văn bản / Đồng hồ",
+      "tabColor": "Nền chuyển sắc Studio",
+      "tabMedia": "Video / GIF (Media)",
+      "tabVideo": "Khung hình & FPS",
+      "tabRecording": "Ghi hình & Mã hóa",
+      "tabReplay": "Bộ đệm Replay",
+      "tabStream": "Phát trực tiếp RTMP",
+      "gpuFiltersSubtitle": "Bộ lọc GPU Shader DX12 thời gian thực (0% tải CPU)",
+      "resetDefaults": "Đặt lại mặc định",
+      "channelName": "Tên kênh âm thanh",
+      "wasapiDevice": "Thiết bị âm thanh WASAPI",
+      "systemDefault": "Mặc định hệ thống",
+      "aiNoiseToggle": "Khử ồn AI (RNNoise + Gate + Compressor)",
+      "dspSubtitle": "Chuỗi xử lý DSP Rust 48 kHz thời gian thực",
+      "multiTrackSubtitle": "Track 1 = Bản trộn chính / Livestream • Track 2–4 = Tách riêng hậu kỳ (Premiere / DaVinci)"
+    }
   },
   "updater": {
     "cardTitle": "Cập nhật ứng dụng (Auto-Updater)",
@@ -399,5 +437,12 @@
     "skippedToast": "Đã bỏ qua thông báo cho phiên bản v{{version}}.",
     "checkFailed": "Không thể kiểm tra cập nhật",
     "activeSessionBlocked": "Vui lòng dừng phiên quay màn hình hoặc phát sóng đang chạy trước khi cài đặt bản cập nhật."
+  },
+  "exitConfirm": {
+    "title": "Đang có phiên ghi hình hoặc phát sóng",
+    "desc": "Nếu thoát ngay bây giờ, phiên quay sẽ cần được đóng gói lại để tránh mất dữ liệu video. Bạn muốn dừng, lưu bản ghi và thoát ứng dụng chứ?",
+    "keepRecording": "Tiếp tục quay",
+    "saveAndExit": "Lưu bản ghi & Thoát",
+    "saving": "Đang lưu & thoát..."
   }
 }

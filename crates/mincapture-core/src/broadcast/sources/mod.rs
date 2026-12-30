@@ -82,7 +82,13 @@ pub struct SourceManager {
 
 impl SourceManager {
     fn fingerprint(kind: &SourceKind) -> String {
-        serde_json::to_string(kind).unwrap_or_default()
+        match kind {
+            // Changing media volume or mute updates atomic gain live without restarting FFmpeg!
+            SourceKind::Media {
+                file_path, looping, ..
+            } => format!("media:{file_path}:{looping}"),
+            _ => serde_json::to_string(kind).unwrap_or_default(),
+        }
     }
 
     fn device_key(kind: &SourceKind) -> Option<String> {
@@ -181,8 +187,13 @@ impl SourceManager {
                 let managed = self.spawn_or_attach_source(&id, fp, src.kind, rec_elapsed_ms, audio_engine);
                 self.sources.insert(id, managed);
             } else if let Some(existing) = self.sources.get_mut(&id) {
-                // Periodically refresh dynamic {TIME} / {REC_TIMER} text overlays (2 Hz) off the render thread
-                if existing.is_dynamic_text
+                // Live-sync Media Source volume & mute without restarting the FFmpeg pipeline
+                if let SourceKind::Media { volume, muted, .. } = &src.kind {
+                    if let Ok(ae) = audio_engine.lock() {
+                        ae.set_media_ring_gain(&id, *volume, *muted);
+                    }
+                    existing.kind = src.kind;
+                } else if existing.is_dynamic_text
                     && existing.last_text_refresh.elapsed() >= Duration::from_millis(500)
                 {
                     if let SourceKind::Text {
@@ -357,10 +368,15 @@ impl SourceManager {
                     static_sources::render_gradient_rgba(color_a, color_b, *gradient_angle);
                 slot.publish(w, h, rgba);
             }
-            SourceKind::Media { file_path, looping } => {
+            SourceKind::Media {
+                file_path,
+                looping,
+                volume,
+                muted,
+            } => {
                 let ring = Arc::new(Mutex::new(VecDeque::<f32>::with_capacity(16384)));
                 if let Ok(ae) = audio_engine.lock() {
-                    ae.register_media_ring(source_id.to_string(), ring.clone());
+                    ae.register_media_ring(source_id.to_string(), ring.clone(), *volume, *muted);
                 }
                 has_media_audio = true;
                 static_sources::spawn_media_capture(

@@ -501,10 +501,9 @@ fn replace_file_atomic(tmp_path: &Path, dest_path: &Path) -> Result<(), String> 
     res.map(|_| ())
 }
 
-pub fn persist_capture_files_atomic(
+pub fn persist_primary_image_atomic(
     img: &RgbaImage,
     file_path: &Path,
-    thumb_path: Option<&Path>,
     ext: &str,
 ) -> Result<u64, String> {
     let unique = &Uuid::new_v4().simple().to_string()[..8];
@@ -538,26 +537,39 @@ pub fn persist_capture_files_atomic(
         let _ = std::fs::remove_file(&tmp_path);
         return Err(err);
     }
-
-    if let Some(tp) = thumb_path {
-        let (w, h) = img.dimensions();
-        let thumb_cow: std::borrow::Cow<'_, RgbaImage> = if w > 480 || h > 360 {
-            let scale = (480.0 / w as f32).min(360.0 / h as f32);
-            let tw = ((w as f32 * scale).round() as u32).max(1);
-            let th = ((h as f32 * scale).round() as u32).max(1);
-            std::borrow::Cow::Owned(image::imageops::resize(img, tw, th, FilterType::Triangle))
-        } else {
-            std::borrow::Cow::Borrowed(img)
-        };
-        let tmp_thumb = tp.with_extension(format!("png.{unique}.tmp"));
-        if write_fast_png(&tmp_thumb, &thumb_cow).is_ok() {
-            let _ = replace_file_atomic(&tmp_thumb, tp);
-        } else {
-            let _ = std::fs::remove_file(&tmp_thumb);
-        }
-    }
-
     Ok(std::fs::metadata(file_path).map(|m| m.len()).unwrap_or(0))
+}
+
+pub fn persist_thumbnail_atomic(img: &RgbaImage, tp: &Path) {
+    let unique = &Uuid::new_v4().simple().to_string()[..8];
+    let (w, h) = img.dimensions();
+    let thumb_cow: std::borrow::Cow<'_, RgbaImage> = if w > 480 || h > 360 {
+        let scale = (480.0 / w as f32).min(360.0 / h as f32);
+        let tw = ((w as f32 * scale).round() as u32).max(1);
+        let th = ((h as f32 * scale).round() as u32).max(1);
+        std::borrow::Cow::Owned(image::imageops::resize(img, tw, th, FilterType::Triangle))
+    } else {
+        std::borrow::Cow::Borrowed(img)
+    };
+    let tmp_thumb = tp.with_extension(format!("png.{unique}.tmp"));
+    if write_fast_png(&tmp_thumb, &thumb_cow).is_ok() {
+        let _ = replace_file_atomic(&tmp_thumb, tp);
+    } else {
+        let _ = std::fs::remove_file(&tmp_thumb);
+    }
+}
+
+pub fn persist_capture_files_atomic(
+    img: &RgbaImage,
+    file_path: &Path,
+    thumb_path: Option<&Path>,
+    ext: &str,
+) -> Result<u64, String> {
+    let size = persist_primary_image_atomic(img, file_path, ext)?;
+    if let Some(tp) = thumb_path {
+        persist_thumbnail_atomic(img, tp);
+    }
+    Ok(size)
 }
 
 pub fn save_rgba_as_capture(

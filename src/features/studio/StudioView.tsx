@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { safeListen } from "../../lib/tauri-runtime";
+import { save } from "@tauri-apps/plugin-dialog";
+import { safeGetCurrentWindow, safeListen } from "../../lib/tauri-runtime";
 import {
   MousePointer2,
   ArrowUpRight,
@@ -88,6 +89,7 @@ export function StudioView() {
   const pushToast = useAppStore((s) => s.pushToast);
 
   const {
+    loadedCaptureId,
     tool,
     color,
     strokeWidth,
@@ -146,7 +148,9 @@ export function StudioView() {
   const [ocrElapsed, setOcrElapsed] = useState<number | null>(null);
   const [ocrLoading, setOcrLoading] = useState(false);
   const [showOcrBoxes, setShowOcrBoxes] = useState(true);
-  const [codeMode, setCodeMode] = useState(true);
+  const [codeMode, setCodeMode] = useState(
+    () => useAppStore.getState().settings?.ocr.preserveCodeIndent ?? true
+  );
   const [saving, setSaving] = useState(false);
 
   const dragStateRef = useRef<{
@@ -171,9 +175,14 @@ export function StudioView() {
     origItem: null,
   });
 
-  // Load image whenever activeCapture changes or gets overwritten
+  const [isDragOver, setIsDragOver] = useState(false);
+
+  // Load image whenever activeCapture changes or gets overwritten; preserve annotations across tab switches!
   useEffect(() => {
-    resetForNewCapture();
+    const cid = activeCapture?.id ?? null;
+    if (cid !== loadedCaptureId) {
+      resetForNewCapture(cid);
+    }
     setImgLoaded(false);
     setImgError(null);
     setDraftItem(null);
@@ -210,7 +219,39 @@ export function StudioView() {
       setImgError(t("studio.loadError"));
     };
     img.src = `${captureMediaUrl(activeCapture.id)}?v=${mediaRev}_${Date.now()}`;
-  }, [activeCapture?.id, activeCapture?.kind, mediaRev, resetForNewCapture, t]);
+  }, [activeCapture?.id, activeCapture?.kind, loadedCaptureId, mediaRev, resetForNewCapture, t]);
+
+  // Support dragging external image files directly onto Studio window
+  useEffect(() => {
+    const win = safeGetCurrentWindow();
+    if (!win) return;
+    let cancelled = false;
+    const unlistenPromise = win.onDragDropEvent((ev) => {
+      if (cancelled) return;
+      if (ev.payload.type === "over" || ev.payload.type === "enter") {
+        setIsDragOver(true);
+      } else if (ev.payload.type === "leave") {
+        setIsDragOver(false);
+      } else if (ev.payload.type === "drop") {
+        setIsDragOver(false);
+        const first = ev.payload.paths?.[0];
+        if (first) {
+          void api
+            .importImageFile(first)
+            .then(async (rec) => {
+              await refreshLibrary();
+              setActiveCapture(rec, true);
+              pushToast(t("toast.savedCapture"), "success");
+            })
+            .catch((err) => pushToast(String(err), "error"));
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+      unlistenPromise.then((u) => u()).catch(() => {});
+    };
+  }, [pushToast, refreshLibrary, setActiveCapture, t]);
 
   // Listen for live background OCR updates for the currently open capture
   useEffect(() => {
@@ -259,8 +300,31 @@ export function StudioView() {
     }
   }, [inlineText?.imgX, inlineText?.imgY, inlineText?.editingId]);
 
-  // Keyboard shortcuts inside Studio (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y, Delete, Escape, Space pan)
+  const exportActionsRef = useRef<{
+    copy: () => void;
+    saveOverwrite: () => void;
+    saveAs: () => void;
+    paste: () => void;
+  }>({ copy: () => {}, saveOverwrite: () => {}, saveAs: () => {}, paste: () => {} });
+
+  // Keyboard shortcuts inside Studio (Ctrl+Z/Y/C/S/Shift+S/V, tool hotkeys, Delete, Escape, Space pan)
   useEffect(() => {
+    const toolMap: Record<string, StudioTool> = {
+      v: "select",
+      a: "arrow",
+      r: "rect",
+      e: "ellipse",
+      l: "line",
+      p: "pen",
+      h: "highlighter",
+      t: "text",
+      n: "step",
+      b: "blur",
+      x: "pixelate",
+      d: "redact",
+      c: "crop",
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (
         document.activeElement?.tagName === "INPUT" ||
@@ -280,16 +344,30 @@ export function StudioView() {
         setInlineText(null);
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+      const keyLower = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && keyLower === "z") {
         e.preventDefault();
         if (e.shiftKey) redo();
         else undo();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+      } else if ((e.ctrlKey || e.metaKey) && keyLower === "y") {
         e.preventDefault();
         redo();
+      } else if ((e.ctrlKey || e.metaKey) && keyLower === "c") {
+        e.preventDefault();
+        exportActionsRef.current.copy();
+      } else if ((e.ctrlKey || e.metaKey) && keyLower === "s") {
+        e.preventDefault();
+        if (e.shiftKey) exportActionsRef.current.saveAs();
+        else exportActionsRef.current.saveOverwrite();
+      } else if ((e.ctrlKey || e.metaKey) && keyLower === "v") {
+        e.preventDefault();
+        exportActionsRef.current.paste();
       } else if ((e.key === "Delete" || e.key === "Backspace") && selectedId) {
         e.preventDefault();
         deleteAnnotation(selectedId);
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && toolMap[keyLower]) {
+        e.preventDefault();
+        setTool(toolMap[keyLower]);
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -301,7 +379,7 @@ export function StudioView() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, [deleteAnnotation, redo, selectedId, setSelectedId, undo]);
+  }, [deleteAnnotation, redo, selectedId, setSelectedId, setTool, undo]);
 
   // Map mouse client coordinates to original uncropped image coordinates (handles zoom & fit aspect accurately)
   const clientToImageCoords = useCallback((clientX: number, clientY: number) => {
@@ -677,6 +755,7 @@ export function StudioView() {
 
       await refreshLibrary();
       if (saved && !opts.saveAsNew) {
+        resetForNewCapture(saved.id);
         setActiveCapture(saved, false);
         setMediaRev((r) => r + 1);
       }
@@ -712,6 +791,76 @@ export function StudioView() {
         );
       }
     }
+  };
+
+  const handleSaveAs = async () => {
+    if (!canvasRef.current || !imgRef.current || !activeCapture) return;
+    setSaving(true);
+    try {
+      renderStudioCanvas(
+        canvasRef.current,
+        imgRef.current,
+        annotations,
+        null,
+        beautify,
+        cropRect,
+        null,
+        null
+      );
+      const dataUrl = canvasRef.current.toDataURL("image/png");
+      const dest = await save({
+        defaultPath: `${activeCapture.title || "MinCapture"}.png`,
+        filters: [
+          { name: "PNG Image", extensions: ["png"] },
+          { name: "JPEG Image", extensions: ["jpg", "jpeg"] },
+          { name: "WebP Image", extensions: ["webp"] },
+        ],
+      });
+      if (typeof dest === "string" && dest.trim()) {
+        await api.saveImageToPath({ base64Png: dataUrl, destPath: dest });
+        pushToast(t("toast.savedCapture"), "success");
+      }
+    } catch (err) {
+      pushToast(String(err), "error");
+    } finally {
+      setSaving(false);
+      if (imgRef.current && canvasRef.current) {
+        renderStudioCanvas(
+          canvasRef.current,
+          imgRef.current,
+          annotations,
+          null,
+          beautify,
+          cropRect,
+          selectedId,
+          null
+        );
+      }
+    }
+  };
+
+  const handlePasteFromClipboard = async () => {
+    try {
+      const rec = await api.importClipboardImage();
+      await refreshLibrary();
+      setActiveCapture(rec, true);
+      pushToast(t("toast.savedCapture"), "success");
+    } catch (err) {
+      pushToast(String(err), "error");
+    }
+  };
+
+  exportActionsRef.current = {
+    copy: () =>
+      void exportCanvas({
+        copyToClipboard: true,
+        saveAsNew: false,
+        clipboardOnly: true,
+      }),
+    saveOverwrite: () =>
+      void exportCanvas({ copyToClipboard: false, saveAsNew: false }),
+    saveAs: () => void handleSaveAs(),
+    paste: () => void handlePasteFromClipboard(),
   };
 
   const runStudioOcr = async () => {
@@ -890,10 +1039,10 @@ export function StudioView() {
                 min={2}
                 max={12}
                 value={strokeWidth}
-                onChange={setStrokeWidth}
-                onCommit={() => {
+                onStart={() => {
                   if (selectedId) commitHistorySnapshot();
                 }}
+                onChange={setStrokeWidth}
                 title={`Stroke Size: ${strokeWidth}px`}
                 ariaLabel="Stroke Width"
               />
@@ -976,11 +1125,21 @@ export function StudioView() {
               size="sm"
               disabled={saving}
               onClick={() => exportCanvas({ copyToClipboard: false, saveAsNew: false })}
-              title={t("studio.actions.overwriteSave")}
+              title={`${t("studio.actions.overwriteSave")} (Ctrl+S)`}
               className="rounded-full"
             >
               <Save className="h-3.5 w-3.5" />
               {t("overlay.save")}
+            </GlassButton>
+            <GlassButton
+              size="sm"
+              disabled={saving}
+              onClick={() => void handleSaveAs()}
+              title={`${t("studio.actions.saveAs")} (Ctrl+Shift+S)`}
+              className="rounded-full"
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+              {t("studio.actions.saveAs")}
             </GlassButton>
             <GlassButton
               size="sm"
@@ -997,12 +1156,19 @@ export function StudioView() {
       </div>
 
       {/* Center Canvas Stage + Detached Floating Right Liquid Inspector */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {isDragOver && (
+          <div className="pointer-events-none absolute inset-3 z-50 flex items-center justify-center rounded-2xl border-2 border-dashed border-[var(--accent-primary)] bg-[var(--accent-primary-bg)] backdrop-blur-sm">
+            <span className="obsidian-elevated rounded-full px-4 py-2 text-xs font-semibold text-[var(--text-primary)]">
+              {t("studio.dropHint")}
+            </span>
+          </div>
+        )}
         {/* Interactive Canvas Viewport with Zoom & Pan */}
         <div
           ref={viewportRef}
           onWheel={handleViewportWheel}
-          className={`liquid-dot-grid relative flex min-w-0 flex-1 items-center justify-center overflow-auto p-6 ${
+          className={`liquid-dot-grid relative flex min-w-0 min-h-0 flex-1 items-center justify-center overflow-auto p-6 ${
             spaceDown ? "cursor-grab active:cursor-grabbing" : ""
           }`}
         >
@@ -1015,7 +1181,7 @@ export function StudioView() {
               </GlassButton>
             </div>
           ) : (
-            <div className="relative inline-flex shrink-0">
+            <div className={`relative inline-flex shrink-0 ${fitMode ? "max-h-full max-w-full" : ""}`}>
               <canvas
                 ref={canvasRef}
                 onMouseDown={handleCanvasMouseDown}
@@ -1029,7 +1195,7 @@ export function StudioView() {
                       }
                 }
                 className={`${
-                  fitMode ? "max-h-[calc(100vh-195px)] max-w-full" : ""
+                  fitMode ? "max-h-full max-w-full object-contain" : ""
                 } rounded-xl shadow-[0_26px_76px_rgba(0,0,0,0.72)] ${
                   spaceDown
                     ? "cursor-grab"

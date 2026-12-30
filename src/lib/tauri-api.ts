@@ -98,6 +98,9 @@ export const api = {
     callTauri<void>("hide_overlay_window", { restoreMain }, () => undefined),
   setWindowClickThrough: (label: string, ignore: boolean) =>
     callTauri<void>("set_window_click_through", { label, ignore }, () => undefined),
+  forceExitApp: () => callTauri<void>("force_exit_app", undefined, () => undefined),
+  getStartupHotkeyWarnings: () =>
+    callTauri<string[]>("get_startup_hotkey_warnings", undefined, () => []),
 
   // Library & FTS5 Search
   listCaptures: (query: LibraryQuery) =>
@@ -172,6 +175,14 @@ export const api = {
     maxFrames?: number;
     stepDelayMs?: number;
   }) => callTauri<CaptureRecord>("run_scrolling_capture", params),
+  repeatLastRegionCapture: () =>
+    callTauri<CaptureRecord>("repeat_last_region_capture"),
+  saveImageToPath: (params: { base64Png: string; destPath: string }) =>
+    callTauri<string>("save_image_to_path", params),
+  importClipboardImage: () =>
+    callTauri<CaptureRecord>("import_clipboard_image"),
+  importImageFile: (filePath: string) =>
+    callTauri<CaptureRecord>("import_image_file", { filePath }),
 
   // Local OCR Engine (Phase 4)
   getOcrModelStatus: () =>
@@ -251,6 +262,14 @@ export const api = {
       undefined,
       () => getPreviewProject()
     ),
+  broadcastGetRtmpStreamKey: () =>
+    callTauri<string>("broadcast_get_rtmp_stream_key", undefined, () => ""),
+  broadcastSetRtmpStreamKey: (streamKey: string) =>
+    callTauri<BroadcastProject>("broadcast_set_rtmp_stream_key", { streamKey }, () => {
+      const p = getPreviewProject();
+      p.output.rtmp.hasStreamKey = streamKey.trim().length > 0;
+      return p;
+    }),
   broadcastUpdateProject: (project: BroadcastProject) =>
     callTauri<BroadcastProject>("broadcast_update_project", { project }, () => {
       previewProjectCache = project;

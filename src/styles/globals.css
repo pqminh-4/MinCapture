@@ -39,7 +39,12 @@
     position: relative;
     background:
       linear-gradient(135deg, var(--wash-1) 0%, transparent 46%, var(--wash-2) 100%),
-      linear-gradient(145deg, var(--wash-bg-tl) 0%, var(--wash-bg-mid) 52%, var(--wash-bg-br) 100%);
+      linear-gradient(
+        145deg,
+        color-mix(in srgb, var(--wash-bg-tl) calc(var(--shell-alpha, 0.90) * 100%), transparent) 0%,
+        color-mix(in srgb, var(--wash-bg-mid) calc(var(--shell-alpha, 0.90) * 100%), transparent) 52%,
+        color-mix(in srgb, var(--wash-bg-br) calc(var(--shell-alpha, 0.90) * 100%), transparent) 100%
+      );
     border: 1px solid var(--border-hairline);
     box-shadow: var(--shadow-obsidian);
   }
@@ -204,12 +209,15 @@ html[data-theme="light"] .hover\:text-white\/85:hover {
 
 html[data-theme="light"] .text-emerald-200,
 html[data-theme="light"] .text-emerald-300,
+html[data-theme="light"] .text-emerald-300\/90,
 html[data-theme="light"] .text-emerald-400 {
   color: #0e7652;
 }
 
 html[data-theme="light"] .text-sky-200,
 html[data-theme="light"] .text-sky-300,
+html[data-theme="light"] .text-sky-300\/80,
+html[data-theme="light"] .text-sky-300\/90,
 html[data-theme="light"] .text-blue-200,
 html[data-theme="light"] .text-blue-300,
 html[data-theme="light"] .text-sky-400 {
@@ -218,14 +226,17 @@ html[data-theme="light"] .text-sky-400 {
 
 html[data-theme="light"] .text-rose-200,
 html[data-theme="light"] .text-rose-300,
+html[data-theme="light"] .text-rose-300\/75,
+html[data-theme="light"] .text-rose-300\/80,
 html[data-theme="light"] .text-rose-400 {
   color: #b8334a;
 }
 
 html[data-theme="light"] .text-amber-200,
 html[data-theme="light"] .text-amber-300,
+html[data-theme="light"] .text-amber-300\/80,
 html[data-theme="light"] .text-amber-400 {
-  color: #a3620b;
+  color: #935607;
 }
 
 /* Subtle / Sunken surfaces in Light Mode */
@@ -303,6 +314,21 @@ html[data-theme="light"] .divide-white\/\[0\.06\] > :not([hidden]) ~ :not([hidde
 }
 
 /* Preserve neutral darkroom surfaces (Broadcast stage, Studio stage, Pin/Overlay dark chrome) */
+html[data-theme="light"] .dark-surface {
+  --text-primary: #f3f4f7;
+  --text-secondary: #c5cedd;
+  --text-muted: #9aa5b8;
+}
+
+html[data-theme="light"] .dark-surface .text-sky-300,
+html[data-theme="light"] .dark-surface .text-sky-300\/80 {
+  color: #7dd3fc;
+}
+
+html[data-theme="light"] .dark-surface .bg-black\/55 {
+  background-color: rgba(0, 0, 0, 0.58);
+}
+
 html[data-theme="light"] .liquid-stage .text-white,
 html[data-theme="light"] .liquid-stage .text-white\/95,
 html[data-theme="light"] .liquid-stage .text-white\/90,
@@ -314,10 +340,13 @@ html[data-theme="light"] .dark-surface .text-white\/90 {
 
 html[data-theme="light"] .liquid-stage .text-white\/75,
 html[data-theme="light"] .liquid-stage .text-white\/70,
+html[data-theme="light"] .dark-surface .text-white\/85,
 html[data-theme="light"] .dark-surface .text-white\/80,
+html[data-theme="light"] .dark-surface .text-white\/75,
 html[data-theme="light"] .dark-surface .text-white\/70,
-html[data-theme="light"] .dark-surface .text-white\/60 {
-  color: rgba(243, 244, 247, 0.78);
+html[data-theme="light"] .dark-surface .text-white\/60,
+html[data-theme="light"] .dark-surface .text-white\/55 {
+  color: rgba(243, 244, 247, 0.82);
 }
 
 html[data-theme="light"] .liquid-stage .text-emerald-300,

@@ -1,6 +1,8 @@
 pub mod clipboard;
+pub mod crypto;
 pub mod diagnostics;
 pub mod input_hook;
+pub mod job_object;
 pub mod windows_info;
 
 /// RAII Windows 1ms multimedia timer resolution guard (`timeBeginPeriod(1)` / `timeEndPeriod(1)`).

@@ -171,18 +171,44 @@ fn spawn_wasapi_reader(
             None,
         );
 
-        // 40ms shared buffer prevents overflow even under transient scheduler spikes
-        if let Err(err) = audio_client.initialize_client(
-            &desired,
-            400_000,
-            &Direction::Capture,
-            &ShareMode::Shared,
-            true,
-        ) {
-            tracing::warn!(
-                "WASAPI quick-recorder initialize_client failed (loopback={is_loopback}): {err}"
-            );
-            return;
+        let mut src_rate = MIX_SAMPLE_RATE;
+        let mut src_ch = MIX_CHANNELS;
+        let mut bits_per_sample = 32usize;
+        let mut is_float = true;
+
+        // Try 48kHz Stereo Float with auto-convert first; fall back to native device mix format
+        // (fixes Bluetooth HFP 16kHz mono headsets and strict 44.1kHz USB DACs).
+        let init_ok = audio_client
+            .initialize_client(&desired, 400_000, &Direction::Capture, &ShareMode::Shared, true)
+            .is_ok();
+
+        if !init_ok {
+            match audio_client.get_mixformat() {
+                Ok(native_fmt) => {
+                    src_rate = native_fmt.get_samplespersec() as usize;
+                    src_ch = native_fmt.get_nchannels() as usize;
+                    bits_per_sample = native_fmt.get_bitspersample() as usize;
+                    is_float = matches!(native_fmt.get_subformat(), Ok(SampleType::Float));
+                    if let Err(err) = audio_client.initialize_client(
+                        &native_fmt,
+                        400_000,
+                        &Direction::Capture,
+                        &ShareMode::Shared,
+                        false,
+                    ) {
+                        tracing::warn!(
+                            "WASAPI quick-recorder initialize_client failed even with native mixformat (loopback={is_loopback}): {err}"
+                        );
+                        return;
+                    }
+                }
+                Err(err) => {
+                    tracing::warn!(
+                        "WASAPI quick-recorder get_mixformat failed (loopback={is_loopback}): {err}"
+                    );
+                    return;
+                }
+            }
         }
 
         // CRITICAL: wasapi 0.16 always sets AUDCLNT_STREAMFLAGS_EVENTCALLBACK — SetEventHandle MUST
@@ -207,6 +233,11 @@ fn spawn_wasapi_reader(
         let mut raw_queue: VecDeque<u8> = VecDeque::with_capacity(65536);
         // Keep max backlog tight (~120ms = 11_520 stereo samples) to avoid progressive audio latency
         let max_samples = (MIX_SAMPLE_RATE / 8) * MIX_CHANNELS;
+        let bytes_per_sample = (bits_per_sample / 8).max(1);
+        let bytes_per_frame = bytes_per_sample * src_ch.max(1);
+        let mut resample_pos: f64 = 0.0;
+        let mut prev_l: f32 = 0.0;
+        let mut prev_r: f32 = 0.0;
 
         while !stop.load(Ordering::Relaxed) {
             // Event-driven wait (short 15ms timeout ensures clean stop even during loopback silence)
@@ -227,27 +258,98 @@ fn spawn_wasapi_reader(
                         if !pipe_connected.load(Ordering::Acquire) {
                             continue;
                         }
-                        let sample_count = raw_queue.len() / 4;
-                        if sample_count > 0 {
-                            let bytes: Vec<u8> = raw_queue.drain(..sample_count * 4).collect();
-                            if let Ok(mut guard) = buf.lock() {
-                                if flags.silent {
-                                    for _ in 0..sample_count {
-                                        guard.push_back(0.0);
+                        let total_frames = raw_queue.len() / bytes_per_frame.max(1);
+                        if total_frames == 0 {
+                            continue;
+                        }
+                        let bytes: Vec<u8> = raw_queue.drain(..total_frames * bytes_per_frame).collect();
+                        let mut stereo_src = Vec::with_capacity(total_frames * 2);
+                        if flags.silent {
+                            stereo_src.resize(total_frames * 2, 0.0);
+                        } else {
+                            for f in 0..total_frames {
+                                let base = f * bytes_per_frame;
+                                let read_ch = |ch_idx: usize| -> f32 {
+                                    let off = base + ch_idx * bytes_per_sample;
+                                    if off + bytes_per_sample > bytes.len() {
+                                        return 0.0;
                                     }
-                                } else {
-                                    for chunk in bytes.as_chunks::<4>().0 {
-                                        let val = f32::from_le_bytes([
-                                            chunk[0], chunk[1], chunk[2], chunk[3],
+                                    if is_float && bytes_per_sample == 4 {
+                                        let v = f32::from_le_bytes([
+                                            bytes[off],
+                                            bytes[off + 1],
+                                            bytes[off + 2],
+                                            bytes[off + 3],
                                         ]);
-                                        guard.push_back(if val.is_finite() { val } else { 0.0 });
+                                        if v.is_finite() { v } else { 0.0 }
+                                    } else if !is_float && bytes_per_sample == 4 {
+                                        i32::from_le_bytes([
+                                            bytes[off],
+                                            bytes[off + 1],
+                                            bytes[off + 2],
+                                            bytes[off + 3],
+                                        ]) as f32
+                                            / 2_147_483_648.0
+                                    } else if bytes_per_sample == 3 {
+                                        let raw24 = (bytes[off] as i32)
+                                            | ((bytes[off + 1] as i32) << 8)
+                                            | ((bytes[off + 2] as i8 as i32) << 16);
+                                        raw24 as f32 / 8_388_608.0
+                                    } else if bytes_per_sample == 2 {
+                                        i16::from_le_bytes([bytes[off], bytes[off + 1]]) as f32
+                                            / 32768.0
+                                    } else if bytes_per_sample == 1 {
+                                        (bytes[off] as f32 - 128.0) / 128.0
+                                    } else {
+                                        0.0
                                     }
-                                }
-                                // Always drop stereo pairs (2 samples) so L/R channels never swap
-                                while guard.len() > max_samples {
-                                    let _ = guard.pop_front();
-                                    let _ = guard.pop_front();
-                                }
+                                };
+                                let l = read_ch(0);
+                                let r = if src_ch >= 2 { read_ch(1) } else { l };
+                                stereo_src.push(l);
+                                stereo_src.push(r);
+                            }
+                        }
+
+                        let to_push: Vec<f32> = if src_rate == MIX_SAMPLE_RATE || src_rate == 0 {
+                            stereo_src
+                        } else {
+                            let step = src_rate as f64 / MIX_SAMPLE_RATE as f64;
+                            let est_out = ((total_frames as f64) / step).ceil() as usize + 2;
+                            let mut resampled = Vec::with_capacity(est_out * 2);
+                            let tf_f64 = total_frames as f64;
+                            while resample_pos < tf_f64 {
+                                let (l0, r0, l1, r1, frac) = if resample_pos < 0.0 {
+                                    let f = (resample_pos + 1.0).clamp(0.0, 1.0) as f32;
+                                    (prev_l, prev_r, stereo_src[0], stereo_src[1], f)
+                                } else {
+                                    let idx0 = resample_pos.floor() as usize;
+                                    let f = (resample_pos - idx0 as f64) as f32;
+                                    let idx1 = (idx0 + 1).min(total_frames - 1);
+                                    (
+                                        stereo_src[idx0 * 2],
+                                        stereo_src[idx0 * 2 + 1],
+                                        stereo_src[idx1 * 2],
+                                        stereo_src[idx1 * 2 + 1],
+                                        f,
+                                    )
+                                };
+                                resampled.push(l0 + (l1 - l0) * frac);
+                                resampled.push(r0 + (r1 - r0) * frac);
+                                resample_pos += step;
+                            }
+                            resample_pos -= tf_f64;
+                            prev_l = stereo_src[(total_frames - 1) * 2];
+                            prev_r = stereo_src[(total_frames - 1) * 2 + 1];
+                            resampled
+                        };
+
+                        if let Ok(mut guard) = buf.lock() {
+                            guard.extend(to_push);
+                            // Always drop stereo pairs (2 samples) so L/R channels never swap
+                            while guard.len() > max_samples {
+                                let _ = guard.pop_front();
+                                let _ = guard.pop_front();
                             }
                         }
                     }

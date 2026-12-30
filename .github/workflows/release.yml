@@ -60,7 +60,7 @@ jobs:
         if: "!startsWith(github.ref, 'refs/tags/v')"
         shell: pwsh
         run: |
-          pnpm tauri build --bundles nsis,msi
+          pnpm tauri build --bundles "nsis,msi"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build, sign and publish Tauri v2 release (NSIS, MSI & Ed25519 latest.json)
@@ -74,16 +74,37 @@ jobs:
           tagName: v__VERSION__
           releaseName: "MinCapture v__VERSION__"
           releaseBody: |
-            ## MinCapture v__VERSION__ — Studio Crimson Craft (Tauri v2 Windows Release)
+            ## MinCapture v__VERSION__ — Studio Crimson Hardened Release (Windows Tauri v2)
 
             ### Điểm nổi bật
-            - **Giao diện Studio Crimson & Warm Porcelain Light (`Tauri v2` + React 19)**: Đồng bộ Dark / Light / System trên toàn bộ 7 cửa sổ, nhận diện `MinLogo v2.0` và Command Palette (`Ctrl+K`).
-            - **6 chế độ chụp & Annotation Studio**: Chụp vùng kính lúp 8x đa DPI, Toàn màn hình đa màn hình, Chụp cuộn dài, OCR cục bộ PP-OCRv5 + SQLite FTS5, Eyedropper OKLCH, Ghim nổi Pin-to-Screen, chú thích vector + Beautify.
-            - **Broadcast Studio `wgpu` DX12 60 FPS & Virtual Camera 64-bit**: 7 loại nguồn, Studio Mode T-Bar, Chroma Key WGSL, Audio DSP 4-Track (RNNoise, Gate, Compressor, Limiter), Replay Buffer, RTMP và `mincapture-vcam64.dll` tự đăng ký qua NSIS.
-            - **Tự động cập nhật ký số Ed25519**: Tích hợp `tauri-plugin-updater` đối chiếu `latest.json`.
+            - **Bảo mật & An toàn dữ liệu**: Mã hóa RTMP Stream Key bằng Windows DPAPI, cách ly IPC & lọc log, ghi tệp cấu hình nguyên tử (`MoveFileExW`), khóa Single-Instance, Win32 Job Object chống tiến trình FFmpeg zombie, chặn SSRF protocol cho Media Source, và xác nhận thoát an toàn bảo toàn tệp `.mkv` đang quay.
+            - **Annotation Studio & Workflow mới**: Thêm **Save As...** (`Ctrl+Shift+S`), dán ảnh từ Clipboard (`Ctrl+V`), kéo-thả tệp ảnh vào Studio, **Chụp lại vùng gần nhất**, đếm ngược có thể hủy bằng `Esc`, thanh tiến trình chụp cuộn nổi, giữ nguyên chú thích khi đổi tab và bộ ghi phím tắt tương tác kèm cảnh báo xung đột.
+            - **Broadcast Studio `wgpu` DX12 60 FPS & Virtual Camera 64-bit**: Điều chỉnh âm lượng/tắt tiếng trực tiếp cho nguồn Media, tự động kết nối lại RTMP (exponential backoff), khử vòng lặp preview IPC, tối ưu hóa bộ đệm Virtual Camera zero-allocation và đồng bộ trạng thái lỗi/Tray icon.
+            - **UX/UI, Hiệu năng & Chuẩn Windows 11**: Hoàn thiện 100% song ngữ VI–EN, đạt tương phản WCAG AA trên cả Dark & Warm Porcelain Light, tối ưu bố cục HiDPI, Accessibility focus-trap cho mọi hộp thoại, giảm 48% dung lượng bundle khởi động (lazy loading), hỗ trợ `longPathAware` và WASAPI resampler động.
+            - **Đóng gói đầy đủ & Tự động cập nhật Ed25519**: Tự động đăng ký `mincapture-vcam64.dll` ở cả **NSIS** và **MSI**, gỡ cài đặt sạch Registry & DLL, bổ sung **Portable Mode (`portable.flag`)** và bản phân phối `MinCapture___VERSION___x64-portable.zip`.
 
             ### Hướng dẫn cài đặt
-            - Tải `MinCapture___VERSION___x64-setup.exe` (NSIS — tự động đăng ký **MinCapture Virtual Camera** 64-bit) hoặc gói `.msi`.
+            - **NSIS (Khuyên dùng)**: `MinCapture___VERSION___x64-setup.exe` — hỗ trợ tự cập nhật ký số Ed25519 và tự động đăng ký **MinCapture Virtual Camera** 64-bit.
+            - **MSI (Doanh nghiệp / GPO)**: `MinCapture___VERSION___x64_en-US.msi` — tích hợp WiX Custom Action tự đăng ký & gỡ đăng ký Virtual Camera 64-bit.
+            - **Portable (Không cần UAC)**: `MinCapture___VERSION___x64-portable.zip` — giải nén và chạy ngay, lưu dữ liệu gọn trong thư mục `data/`.
           releaseDraft: false
           prerelease: false
           updaterJsonPreferNsis: true
+
+      - name: Build and attach Portable x64 ZIP (no UAC required)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $ver = $tag.TrimStart("v")
+          $stage = Join-Path $env:RUNNER_TEMP "mincapture-portable"
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $stage
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage "resources") | Out-Null
+          Copy-Item "target/release/mincapture.exe" (Join-Path $stage "MinCapture.exe")
+          Copy-Item "src-tauri/resources/mincapture-vcam64.dll" (Join-Path $stage "resources/mincapture-vcam64.dll")
+          Set-Content -Path (Join-Path $stage "portable.flag") -Value "MinCapture Portable Mode" -Encoding UTF8
+          $zipPath = Join-Path $env:RUNNER_TEMP "MinCapture_${ver}_x64-portable.zip"
+          Compress-Archive -Path "$stage\*" -DestinationPath $zipPath -Force
+          gh release upload $tag $zipPath --clobber

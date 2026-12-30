@@ -14,6 +14,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { GlassButton } from "../../components/obsidian/GlassPrimitives";
+import { ModalShell } from "../../components/obsidian/ModalShell";
 import {
   LiquidSelect,
   LiquidSlider,
@@ -124,13 +125,13 @@ export function AddSourceModal({
   }, []);
 
   const tabs: { id: KindTab; label: string; icon: typeof Monitor }[] = [
-    { id: "display", label: "Display Capture", icon: Monitor },
-    { id: "window", label: "Window Capture (WGC)", icon: AppWindow },
-    { id: "webcam", label: "Webcam / Video", icon: Camera },
-    { id: "image", label: "Image / Logo", icon: ImageIcon },
-    { id: "text", label: "Text / Clock", icon: Type },
-    { id: "color", label: "Obsidian Gradient", icon: Palette },
-    { id: "media", label: "Media (MP4/GIF)", icon: Film },
+    { id: "display", label: t("broadcast.modals.tabDisplay"), icon: Monitor },
+    { id: "window", label: t("broadcast.modals.tabWindow"), icon: AppWindow },
+    { id: "webcam", label: t("broadcast.modals.tabWebcam"), icon: Camera },
+    { id: "image", label: t("broadcast.modals.tabImage"), icon: ImageIcon },
+    { id: "text", label: t("broadcast.modals.tabText"), icon: Type },
+    { id: "color", label: t("broadcast.modals.tabColor"), icon: Palette },
+    { id: "media", label: t("broadcast.modals.tabMedia"), icon: Film },
   ];
 
   const pickFile = async (extensions: string[]) => {
@@ -241,7 +242,7 @@ export function AddSourceModal({
         color_b: colorB,
         gradient_angle: gradientAngle,
       };
-      defaultName = "Obsidian Gradient";
+      defaultName = "Studio Gradient";
     } else {
       kind = { type: "media", file_path: filePath.trim(), looping: mediaLoop };
       defaultName = filePath.split(/[\\/]/).pop() || "Media";
@@ -298,14 +299,10 @@ export function AddSourceModal({
   );
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-md p-6"
+    <ModalShell
+      onClose={onClose}
+      panelClassName="obsidian-elevated flex w-full max-w-2xl max-h-[88vh] overflow-hidden rounded-2xl"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="obsidian-elevated flex w-full max-w-2xl max-h-[88vh] overflow-hidden rounded-2xl"
-      >
         {/* Left Source Type Selector */}
         <div className="w-52 shrink-0 border-r border-white/[0.08] bg-black/35 p-3 space-y-1">
           <div className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
@@ -665,7 +662,6 @@ export function AddSourceModal({
             </GlassButton>
           </div>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }

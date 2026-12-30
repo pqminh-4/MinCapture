@@ -32,8 +32,6 @@ export default defineConfig({
         "**/src-tauri/**",
         "**/crates/**",
         "**/target/**",
-        "**/native-ui/**",
-        "**/dist-native/**",
         "**/vcam-filter/**",
       ],
     },

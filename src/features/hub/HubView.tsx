@@ -44,7 +44,7 @@ function RecentThumb({ rec }: { rec: CaptureRecord }) {
   if (imgFailed || (rec.kind === "recording" && !rec.thumbPath)) {
     const isVideo = rec.kind === "recording";
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-slate-900/90 via-[#0b1325] to-black text-sky-300/80">
+      <div className="dark-surface flex h-full w-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-slate-900/90 via-[#0b1325] to-black text-sky-300">
         {isVideo ? (
           <Film className="h-7 w-7 text-[var(--accent-primary-soft)]" />
         ) : (
@@ -65,6 +65,8 @@ function RecentThumb({ rec }: { rec: CaptureRecord }) {
     <img
       src={`${captureThumbUrl(rec.id)}?s=${rec.fileSizeBytes}`}
       alt={rec.title}
+      loading="lazy"
+      decoding="async"
       crossOrigin="anonymous"
       onError={() => setImgFailed(true)}
       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
